@@ -7,6 +7,7 @@ export interface WeeklyArtist {
   category: 'actuales' | 'ogs';
   spotifyImage: string | null;
   spotifyUrl: string;
+  musicBrainzId?: string | null;
 }
 
 export interface WeeklySession extends WeeklyArtist {
@@ -28,7 +29,7 @@ export async function publishWeeklySession(
       ? {
         name: current.name,
         category: current.category ?? null,
-        spotifyUrl: current.spotifyUrl ?? null,
+        spotifyUrl: null,
         spotifyImage: null,
         updatedAt: current.updatedAt ?? null,
       }

@@ -5,17 +5,18 @@ import {
   connectFirestoreEmulator, doc, getFirestore, getDocFromServer, getDocsFromServer,
   serverTimestamp, setDoc, terminate, updateDoc,
 } from 'firebase/firestore';
+import { publishWeeklySession } from '../src/community/sessions.ts';
 import { saveReview, setReaction } from '../src/community/interactions.ts';
 import { personalCollection, saveDiaryEntry, saveMusic } from '../src/personal/store.ts';
 import { personalExport } from '../src/personal/export.js';
 import handler from '../api/spotify.js';
 
-test('rules protect legacy posts and private records while allowing references and claimed admins', { timeout: 30_000 }, async t => {
+test('rules protect legacy posts and private records while allowing MusicBrainz and claimed admins', { timeout: 30_000 }, async t => {
   const clients = [];
   function client(name, mockUserToken) {
     const app = initializeApp({ projectId: 'demo-musique-release-test', apiKey: 'demo' }, name);
     const db = getFirestore(app);
-    connectFirestoreEmulator(db, '127.0.0.1', 8380, { mockUserToken });
+    connectFirestoreEmulator(db, '127.0.0.1', Number(process.env.MUSIQUE_RELEASE_TEST_PORT || 8380), { mockUserToken });
     clients.push({ app, db });
     return db;
   }
@@ -25,8 +26,8 @@ test('rules protect legacy posts and private records while allowing references a
   const member = client('release-member', { sub: 'member' });
   const admin = client('release-admin', { sub: 'admin', admin: true });
   const denied = { code: 'permission-denied' };
-  const item = { provider: 'spotify', kind: 'album', id: 'SyntheticAlbum', name: 'Provider title', artist: 'Provider artist' };
-  const reference = { provider: 'spotify', kind: 'album', id: 'SyntheticAlbum' };
+  const item = { provider: 'musicbrainz', kind: 'album', id: '12345678-1234-1234-1234-123456789abc', name: 'Open title', artist: 'Open artist' };
+  const restricted = { provider: 'spotify', kind: 'album', id: 'SyntheticAlbum' };
   const legacy = { artistName: 'Demo artist', userId: 'author', userName: 'Author', rating: 3,
     comment: 'Review to keep', favoriteTracks: [], favoriteAlbum: { name: 'Legacy selection' }, comments: [], reactions: {} };
   await setDoc(doc(seed, 'globals/general'), { name: 'Demo artist', category: 'actuales' });
@@ -40,27 +41,42 @@ test('rules protect legacy posts and private records while allowing references a
   await saveReview(author, { ...legacy, comment: 'Updated by owner' }, 'legacy');
   assert.deepEqual((await getDocFromServer(doc(author, 'reviews/legacy'))).data().favoriteAlbum, legacy.favoriteAlbum);
   await saveReview(author, { ...legacy, favoriteAlbum: item }, 'legacy');
-  assert.deepEqual((await getDocFromServer(doc(author, 'reviews/legacy'))).data().favoriteAlbum, reference);
-  await assert.rejects(updateDoc(doc(author, 'reviews/legacy'), { favoriteAlbum: item, updatedAt: serverTimestamp() }), denied);
+  assert.deepEqual((await getDocFromServer(doc(author, 'reviews/legacy'))).data().favoriteAlbum, item);
+  await assert.rejects(updateDoc(doc(author, 'reviews/legacy'), { favoriteAlbum: restricted, updatedAt: serverTimestamp() }), denied);
+  const selected = Array.from({ length: 5 }, (_, index) => ({
+    ...item, kind: 'track', id: `12345678-1234-1234-1234-123456789ab${index}`,
+  }));
+  await saveReview(author, { ...legacy, favoriteAlbum: item, favoriteTracks: selected.slice(0, 3) }, 'legacy');
+  await setDoc(doc(author, 'users/author'), {
+    uid: 'author', showcaseTrack: selected[0], topTracks: selected,
+    topAlbums: selected.map(track => ({ ...track, kind: 'album' })),
+  });
+  assert.equal((await getDocFromServer(doc(author, 'users/author'))).data().topAlbums.length, 5);
 
   const selection = { name: 'Claim-only artist', category: 'ogs', spotifyImage: null, updatedAt: serverTimestamp() };
   await assert.rejects(updateDoc(doc(member, 'globals/general'), selection), denied);
   await updateDoc(doc(admin, 'globals/general'), selection);
   assert.equal((await getDocFromServer(doc(member, 'globals/general'))).data().name, selection.name);
 
-  await saveMusic(author, 'author', item);
+  assert.equal(await saveMusic(author, 'author', item), true);
+  assert.equal(await saveMusic(author, 'author', item), false);
   const library = (await getDocsFromServer(personalCollection(author, 'author', 'library'))).docs;
-  assert.deepEqual(library[0].data().item, reference);
+  assert.deepEqual(library[0].data().item, item);
   await assert.rejects(getDocsFromServer(personalCollection(admin, 'author', 'library')), denied);
   await assert.rejects(setDoc(doc(personalCollection(author, 'author', 'library'), 'snapshot'), {
-    ...library[0].data(), item, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    ...library[0].data(), item: restricted, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   }), denied);
   const linked = await saveDiaryEntry(author, 'author', { album: item, title: '', artist: '', listenedOn: '2026-12-31', note: 'My note' });
   const diary = (await getDocFromServer(linked)).data();
-  assert.deepEqual(diary.album, reference);
+  assert.deepEqual(diary.album, item);
   assert.equal(diary.title, '');
   assert.equal(diary.note, 'My note');
   await assert.rejects(setDoc(doc(author, 'users/author'), { uid: 'author', email: ['fixture', 'example.test'].join('@') }), denied);
+  const weekly = { name: 'Independent selection', category: 'ogs', musicBrainzId: item.id, spotifyUrl: '', spotifyImage: null };
+  await assert.rejects(publishWeeklySession(member, weekly, 'artist', null), denied);
+  const session = await publishWeeklySession(admin, weekly, 'artist', null);
+  assert.equal((await getDocFromServer(doc(member, 'weeklySessions', session))).data().musicBrainzId, item.id);
+  assert.equal((await getDocFromServer(doc(member, 'globals/general'))).data().musicBrainzId, item.id);
 });
 
 test('personal export keeps user fields and Spotify resolves without caching', async t => {

@@ -1,4 +1,5 @@
 import type { CatalogItem, MusicKind } from './types';
+import { musicBrainzSelection, musicBrainzUrl } from './musicbrainz.ts';
 
 export interface SpotifyReference {
   provider: 'spotify';
@@ -6,7 +7,9 @@ export interface SpotifyReference {
   id: string;
 }
 
-export type DisplayMusic = CatalogItem | SpotifyReference;
+export interface HistoricalSelection { provider: 'historical'; kind: MusicKind }
+
+export type DisplayMusic = CatalogItem | SpotifyReference | HistoricalSelection;
 type MusicFields = Partial<CatalogItem>;
 const names = { album: 'Álbum en Spotify', track: 'Canción en Spotify', artist: 'Artista en Spotify' };
 
@@ -25,11 +28,14 @@ export function spotifyUrl(ref: SpotifyReference) {
   return `https://open.spotify.com/${ref.kind}/${ref.id}`;
 }
 
-export function storedSelection<T extends MusicFields>(item: T, kind?: MusicKind): SpotifyReference | T {
-  return spotifyReference(item, kind) ?? item;
+export function storedSelection<T extends MusicFields>(item: T) {
+  return musicBrainzSelection(item) ?? item;
 }
 
 export function displayMusic(item: DisplayMusic, metadata: Record<string, CatalogItem>, kind?: MusicKind): CatalogItem {
+  if (item.provider === 'historical') return { provider: 'historical', kind: item.kind, name: 'Selección histórica sin vínculo' };
+  const persistent = musicBrainzSelection(item);
+  if (persistent) return { ...persistent, url: musicBrainzUrl(persistent.kind, persistent.id) };
   const ref = spotifyReference(item, kind);
   if (!ref) return item as CatalogItem;
   return metadata[referenceKey(ref)] ?? { ...item, ...ref, url: spotifyUrl(ref), name: (item as CatalogItem).name || names[ref.kind] };

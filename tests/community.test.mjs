@@ -109,8 +109,8 @@ test('sesiones, archivo e interacciones con dos miembros en Firestore Emulator',
 
   const recommendation = doc(member, 'recommendations', 'fixture');
   await setDoc(recommendation, {
-    userId: alice.uid, userName: alice.displayName, type: 'album', itemName: '',
-    artistName: '', catalogIdentity: { provider: 'spotify', id: 'FixtureAlbum' }, imageUrl: '', spotifyUrl: '', pitch: 'Disco de prueba',
+    userId: alice.uid, userName: alice.displayName, type: 'album', itemName: 'Álbum de prueba',
+    artistName: '', catalogIdentity: { provider: 'musicbrainz', id: '12345678-1234-1234-1234-123456789abc' }, imageUrl: '', spotifyUrl: '', pitch: 'Disco de prueba',
     tag: 'chill', reactions: {}, createdAt: serverTimestamp(),
   });
   await Promise.all([

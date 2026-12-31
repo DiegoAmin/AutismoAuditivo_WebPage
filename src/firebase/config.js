@@ -25,6 +25,7 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const themeSyncEnabled = useEmulators || import.meta.env.VITE_FIREBASE_THEME_SYNC === "true";
 export const communitySessionsEnabled = useEmulators || import.meta.env.VITE_COMMUNITY_SESSIONS === "true";
+export const spotifyDiscoveryEnabled = useEmulators || import.meta.env.VITE_SPOTIFY_DISCOVERY_ENABLED === "true";
 export const personalEnabled = useEmulators || import.meta.env.VITE_PERSONAL === "true";
 
 if (useEmulators) {

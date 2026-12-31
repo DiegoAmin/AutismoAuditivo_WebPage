@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { updateProfile } from "firebase/auth";
 import { doc, setDoc, getDoc } from "firebase/firestore";
 import { displayMusic, storedSelection } from "../catalog/reference.ts";
+import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
 import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { db } from "../firebase/config.js";
@@ -19,20 +21,20 @@ export const Profile = () => {
   // Showcase Track (Himno)
   const [showcaseTrack, setShowcaseTrack] = useState(null);
   const [showcaseQuery, setShowcaseQuery] = useState("");
-  const [showcaseResults, setShowcaseResults] = useState([]);
+  const { items: showcaseResults, status: showcaseStatus, retry: showcaseRetry } = useCatalogResults("track", showcaseQuery);
 
   // Tops (Top 5)
   const [topTracks, setTopTracks] = useState([]);
   const [topAlbums, setTopAlbums] = useState([]);
 
   const [trackQuery, setTrackQuery] = useState("");
-  const [trackResults, setTrackResults] = useState([]);
+  const { items: trackResults, status: trackStatus, retry: trackRetry } = useCatalogResults("track", trackQuery);
 
   const metadata = useSpotifyMetadata([showcaseTrack, ...topTracks, ...topAlbums]);
   const showcase = showcaseTrack && displayMusic(showcaseTrack, metadata, "track");
 
   const [albumQuery, setAlbumQuery] = useState("");
-  const [albumResults, setAlbumResults] = useState([]);
+  const { items: albumResults, status: albumStatus, retry: albumRetry } = useCatalogResults("album", albumQuery);
 
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -64,51 +66,11 @@ export const Profile = () => {
     fetchProfile();
   }, [user]);
 
-  // Buscador de Showcase Track (usando fetch correcto al endpoint de Vercel)
-  useEffect(() => {
-    if (!showcaseQuery.trim() || showcaseQuery.length < 2) { setShowcaseResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchTrack=${encodeURIComponent(showcaseQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setShowcaseResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [showcaseQuery]);
-
-  // Buscador de Top Tracks
-  useEffect(() => {
-    if (!trackQuery.trim() || trackQuery.length < 2) { setTrackResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchTrack=${encodeURIComponent(trackQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setTrackResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [trackQuery]);
-
-  // Buscador de Top Albums
-  useEffect(() => {
-    if (!albumQuery.trim() || albumQuery.length < 2) { setAlbumResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchAlbum=${encodeURIComponent(albumQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setAlbumResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [albumQuery]);
-
   const handleAddTrack = (track) => {
     if (topTracks.length >= 5) return alert("Solo puedes tener 5 rolas en tu Top.");
     if (topTracks.some(t => (t.id && t.id === track.id) || (t.name === track.name && t.artist === track.artist))) return;
     setTopTracks([...topTracks, track]);
     setTrackQuery("");
-    setTrackResults([]);
   };
 
   const handleAddAlbum = (album) => {
@@ -116,7 +78,6 @@ export const Profile = () => {
     if (topAlbums.some(a => (a.id && a.id === album.id) || (a.name === album.name && a.artist === album.artist))) return;
     setTopAlbums([...topAlbums, album]);
     setAlbumQuery("");
-    setAlbumResults([]);
   };
 
   const handleSave = async (e) => {
@@ -135,9 +96,9 @@ export const Profile = () => {
         uid: user.uid,
         username: username.trim(),
         photoURL: photoUrl.trim(),
-        showcaseTrack: showcaseTrack ? storedSelection(showcaseTrack, "track") : null,
-        topTracks: topTracks.map(item => storedSelection(item, "track")),
-        topAlbums: topAlbums.map(item => storedSelection(item, "album")),
+        showcaseTrack: showcaseTrack ? storedSelection(showcaseTrack) : null,
+        topTracks: topTracks.map(item => storedSelection(item)),
+        topAlbums: topAlbums.map(item => storedSelection(item)),
         updatedAt: new Date()
       }, { merge: true });
 
@@ -219,12 +180,13 @@ export const Profile = () => {
               </div>
             ) : (
               <div style={{ position: "relative", marginTop: "1rem" }}>
-                <input type="text" className="input-field" placeholder="Busca tu himno en Spotify..." value={showcaseQuery} onChange={(e) => setShowcaseQuery(e.target.value)} style={{ width: "100%" }} />
+                <input type="text" className="input-field" placeholder="Busca tu himno en MusicBrainz..." value={showcaseQuery} onChange={(e) => setShowcaseQuery(e.target.value)} style={{ width: "100%" }} />
                 <AnimatePresence>
-                  {showcaseResults.length > 0 && (
+                  <CatalogFeedback status={showcaseStatus} retry={showcaseRetry} />
+                {showcaseResults.length > 0 && (
                     <Motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {showcaseResults.map((t, idx) => (
-                        <div key={idx} onClick={() => { setShowcaseTrack(t); setShowcaseQuery(""); setShowcaseResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
+                        <div key={idx} onClick={() => { setShowcaseTrack(t); setShowcaseQuery(""); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                           {t.image && <img src={t.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "contain" }} />}
                           <div style={{ fontSize: "0.85rem" }}><strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span></div>
                         </div>
@@ -246,6 +208,7 @@ export const Profile = () => {
             {topTracks.length < 5 && (
               <div style={{ position: "relative", marginBottom: "1rem" }}>
                 <input type="text" className="input-field" placeholder="Busca una canción..." value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)} style={{ width: "100%" }} />
+                <CatalogFeedback status={trackStatus} retry={trackRetry} />
                 {trackResults.length > 0 && (
                   <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                     {trackResults.map((t, idx) => (
@@ -300,6 +263,7 @@ export const Profile = () => {
             {topAlbums.length < 5 && (
               <div style={{ position: "relative", marginBottom: "1rem" }}>
                 <input type="text" className="input-field" placeholder="Busca un álbum..." value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} style={{ width: "100%" }} />
+                <CatalogFeedback status={albumStatus} retry={albumRetry} />
                 {albumResults.length > 0 && (
                   <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                     {albumResults.map((a, idx) => (

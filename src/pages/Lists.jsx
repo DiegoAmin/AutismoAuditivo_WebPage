@@ -5,7 +5,7 @@ import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
 import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import SpotifyLink from "../catalog/SpotifyLink.jsx";
-import { spotifyReference, spotifyUrl } from "../catalog/reference.ts";
+import { musicBrainzSelection, musicBrainzUrl } from "../catalog/musicbrainz";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
@@ -16,7 +16,7 @@ export const Lists = () => {
   const [newStatus, setNewStatus] = useState(isAdmin ? "official" : "suggestion");
 
   const [searchQuery, setSearchQuery] = useState("");
-  const { items: searchResults, status: searchStatus } = useCatalogResults("artist", searchQuery);
+  const { items: searchResults, status: searchStatus, retry: searchRetry } = useCatalogResults("artist", searchQuery);
   const [selectedArtist, setSelectedArtist] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -51,14 +51,14 @@ export const Lists = () => {
 
     setIsSubmitting(true);
     try {
-      const reference = spotifyReference(selectedArtist);
+      const reference = musicBrainzSelection(selectedArtist);
       await addDoc(collection(db, "artists"), {
         name: artistName,
         category: activeTab,
         status: finalStatus,
         addedBy: user.displayName || user.uid,
         spotifyImage: null,
-        spotifyUrl: reference ? spotifyUrl(reference) : null
+        musicBrainzId: reference?.id ?? null
       });
       setSelectedArtist(null);
       setSearchQuery("");
@@ -198,7 +198,7 @@ export const Lists = () => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{ width: "100%", padding: "0.65rem 1rem" }}
                   />
-                  <CatalogFeedback status={searchStatus} />
+                  <CatalogFeedback status={searchStatus} retry={searchRetry} />
                   <AnimatePresence>
                     {searchResults.length > 0 && (
                       <Motion.div
@@ -358,6 +358,7 @@ export const Lists = () => {
                       >
                         {artist.name}
                       </span>
+                      <SpotifyLink url={musicBrainzUrl("artist", artist.musicBrainzId)} />
                     </div>
 
                     {(!col.adminOnly || isAdmin) && (

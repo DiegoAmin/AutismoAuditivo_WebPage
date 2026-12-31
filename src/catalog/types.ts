@@ -12,5 +12,5 @@ export interface CatalogItem {
 
 export interface CatalogProvider {
   readonly id: string;
-  search(kind: MusicKind, query: string, signal?: AbortSignal): Promise<CatalogItem[]>;
+  search(kind: MusicKind, query: string, signal?: AbortSignal, idToken?: string): Promise<CatalogItem[]>;
 }

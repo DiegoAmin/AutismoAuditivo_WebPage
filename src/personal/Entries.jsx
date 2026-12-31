@@ -162,7 +162,7 @@ export function AlbumRecordForm({ uid, area, albums, entry, wanted, onDone }) {
           <select className="input-field" value={source} onChange={event => setSource(event.target.value)} disabled={pending}>
             <option value="">Escribir los datos</option>
             {entry?.album && <option value="previous">{entry.album.name} · Selección guardada</option>}
-            {albums.map(({ id, item }) => <option key={id} value={id}>{item.name}{item.artist && ` · ${item.artist}`}</option>)}
+            {albums.filter(({ item }) => item.provider === 'musicbrainz').map(({ id, item }) => <option key={id} value={id}>{item.name}{item.artist && ` · ${item.artist}`}</option>)}
           </select>
         </label>
       )}

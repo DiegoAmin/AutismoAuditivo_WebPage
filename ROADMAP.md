@@ -53,7 +53,7 @@ The candidate rules preserve legacy reads and document IDs, use the same `admin`
 
 ### Spotify metadata
 
-The public terms restrict retention of Spotify data and provide no explicit exception for indefinite retention of catalog IDs or URIs. Developer documentation explains how identifiers work. It does not grant a storage license. Do not activate the current reference-persistence implementation until written provider permission covers it or the design changes to avoid that retention. The migration is ready for an authorized cleanup after that decision and the verified backup. [Spotify Developer Terms](https://developer.spotify.com/terms) · [Spotify ID documentation](https://developer.spotify.com/personal/documentation/web-api/concepts/spotify-uris-ids) · [Spotify Developer Policy](https://developer.spotify.com/policy)
+Spotify remains the primary discovery provider when enabled. Persistent selection uses MusicBrainz core CC0 data and separate searches. The migration replaces identifiable Spotify references with unlinked history slots and clears identifiable provider artwork and links. Confirm Spotify's policy for coexistence and historical editorial labels before enabling the production discovery flag. [MusicBrainz data license](https://musicbrainz.org/doc/About/Data_License) · [Spotify Developer Policy](https://developer.spotify.com/policy)
 
 ### Before authorization to publish
 

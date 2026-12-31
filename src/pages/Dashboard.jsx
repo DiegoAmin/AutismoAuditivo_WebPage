@@ -1,3 +1,4 @@
+import { musicBrainzUrl } from "../catalog/musicbrainz";
 import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import React, { useState, useEffect } from "react";
 import { doc, onSnapshot, setDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -209,7 +210,7 @@ export const Dashboard = () => {
               </Motion.div>
             )}
 
-            <SpotifyLink url={currentArtist.spotifyUrl} />
+            <SpotifyLink url={musicBrainzUrl("artist", currentArtist.musicBrainzId) || currentArtist.spotifyUrl} />
             <h2 className="artist-hero-name" style={{ position: "relative", zIndex: 1 }}>{currentArtist.name}</h2>
 
             <Motion.a

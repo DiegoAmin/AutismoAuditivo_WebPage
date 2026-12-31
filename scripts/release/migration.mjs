@@ -5,6 +5,7 @@ const map = fields => ({ mapValue: { fields } });
 const text = value => value?.stringValue;
 const fieldsOf = value => value?.mapValue?.fields ?? {};
 const idPattern = /^[A-Za-z0-9]{22}$/;
+const historical = kind => ({ provider: str('historical'), kind: str(kind) });
 const snapshotFields = new Set(['provider', 'kind', 'id', 'name', 'artist', 'image', 'url']);
 
 export const inventoryQueries = [
@@ -45,8 +46,7 @@ function classifySelection(value, kind) {
   if (!value.mapValue || Object.keys(fields).some(key => !snapshotFields.has(key))) return { review: 'unexpected-selection-shape' };
   const ref = reference(fields, kind ?? text(fields.kind));
   if (!ref) return { review: 'missing-or-conflicting-spotify-id' };
-  if (Object.keys(fields).length === 3 && Object.keys(ref).every(key => text(fields[key]) === text(ref[key]))) return {};
-  return { next: map(ref) };
+  return { next: map(historical(text(ref.kind))) };
 }
 
 function setPath(fields, path, value) {
@@ -102,14 +102,18 @@ export function planMigration(documents, contacts = new Map()) {
       });
       if (changed) changes.set(field, { arrayValue: { values } });
     };
-    const artistImage = (record, path = '') => {
+    const artistSource = (record, path = '') => {
+      const link = record.spotifyUrl;
       const image = record.spotifyImage;
-      if (!image || 'nullValue' in image || text(image) === '') return;
-      if (!idFromLink(record.spotifyUrl, 'artist') || !/^https:\/\/(?:i\.scdn\.co|[a-z0-9-]+\.spotifycdn\.com)\//i.test(text(image) ?? '')) {
-        review(`${path}spotifyImage`, 'unverified-artist-image');
-        return;
+      if (link && !('nullValue' in link) && text(link) !== '') {
+        if (idFromLink(link, 'artist')) changes.set(`${path}spotifyUrl`, undefined);
+        else review(`${path}spotifyUrl`, 'unverified-artist-link');
       }
-      changes.set(`${path}spotifyImage`, { nullValue: null });
+      if (image && !('nullValue' in image) && text(image) !== '') {
+        if (/^https:\/\/(?:i\.scdn\.co|[a-z0-9-]+\.spotifycdn\.com)\//i.test(text(image) ?? '')) {
+          changes.set(`${path}spotifyImage`, undefined);
+        } else review(`${path}spotifyImage`, 'unverified-artist-image');
+      }
     };
 
     switch (collection) {
@@ -142,27 +146,33 @@ export function planMigration(documents, contacts = new Map()) {
         selection('favoriteAlbum', 'album');
         break;
       case 'recommendations': {
-        if (!['itemName', 'artistName', 'imageUrl', 'spotifyUrl'].some(key => text(data[key]))) break;
         const kind = text(data.type);
         const identity = fieldsOf(data.catalogIdentity);
+        const source = text(identity.provider);
+        if (source && source !== 'spotify') {
+          if (['musicbrainz', 'historical'].includes(source) && (text(data.spotifyUrl) || text(data.imageUrl))) {
+            review('catalogIdentity', 'unexpected-provider-fields');
+          }
+          break;
+        }
         const ref = ['track', 'album'].includes(kind) && reference({ ...identity, url: data.spotifyUrl }, kind);
         if (!ref || Object.keys(identity).some(key => !['provider', 'id'].includes(key))
           || ['itemName', 'artistName', 'imageUrl', 'spotifyUrl'].some(key => data[key] && text(data[key]) === undefined)) {
           review('catalogIdentity', 'unverified-recommendation-origin');
           break;
         }
-        changes.set('catalogIdentity', map({ provider: ref.provider, id: ref.id }));
+        changes.set('catalogIdentity', map({ provider: str('historical') }));
         for (const key of ['itemName', 'artistName', 'imageUrl', 'spotifyUrl']) changes.set(key, str(''));
         break;
       }
       case 'artists':
       case 'weeklySessions':
-        artistImage(data);
+        artistSource(data);
         break;
       case 'globals':
         if (parts[1] !== 'general') break;
-        artistImage(data);
-        artistImage(fieldsOf(data.legacySelection), 'legacySelection.');
+        artistSource(data);
+        artistSource(fieldsOf(data.legacySelection), 'legacySelection.');
         break;
       case 'library':
         selection('item');
@@ -191,7 +201,7 @@ export function planMigration(documents, contacts = new Map()) {
     }
     if (changes.size) {
       counts[collection].changes++;
-      jobs.push({ writes: [...writeBefore, patch(doc, changes)], retainsReferences: [...changes.keys()].some(field => field !== 'email') });
+      jobs.push({ writes: [...writeBefore, patch(doc, changes)] });
     }
   }
   return { counts, jobs, manual };

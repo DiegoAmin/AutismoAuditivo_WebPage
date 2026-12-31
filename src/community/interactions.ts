@@ -31,8 +31,8 @@ export async function saveReview(db: Firestore, content: ReviewContent, existing
   const { userName, rating, comment, favoriteTracks, favoriteAlbum } = content;
   const fields = {
     userName, rating, comment,
-    favoriteTracks: favoriteTracks.map(item => storedSelection(item, 'track')),
-    favoriteAlbum: favoriteAlbum ? storedSelection(favoriteAlbum, 'album') : null,
+    favoriteTracks: favoriteTracks.map(item => storedSelection(item)),
+    favoriteAlbum: favoriteAlbum ? storedSelection(favoriteAlbum) : null,
     updatedAt: serverTimestamp(),
   };
   if (existingId) {

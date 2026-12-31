@@ -13,7 +13,7 @@ Core loop: discover music → save for later → listen and record impressions �
 - Roulette, current/OG categories, official/suggestion/history lists and administrator operations.
 - Weekly artist reviews with rating, favorite tracks and album, comments and reactions.
 - Bangers: recommendations of tracks/albums with tags and reactions.
-- Spotify metadata search and external links.
+- Spotify discovery and external links. MusicBrainz is the independent catalog for persistent selections.
 
 ## v2.0 scope (prioritized, staged)
 | ID | Feature | Acceptance |
@@ -39,7 +39,7 @@ Perfil: showcase, favorites, privacy preferences, settings including theme and e
 Public landing page may describe product. Community content continues to be member-visible unless deliberately configured otherwise; do not accidentally broaden access. Personal library, diary, collection and wishlist private by default, explicit sharing optional. Admin access is enforced by rules/server, not by UI. A shared music catalog contains only metadata permitted for storage. User email is not public profile content.
 
 ## Non-goals for initial release
-Streaming/playback service, music piracy/downloads, premium paywall, multi-community platform, broad AI automation, mandatory integration with Voyager Finance, social network complexity, heavyweight analytics, global notification campaigns, automatic paid services. Public profile indexing, Discogs/MusicBrainz/Last.fm integrations, challenges/voting and AI recommendations can be considered later after verifying access, terms, costs and demand. Existing Spotify metadata retrieval is not personal listening history.
+Streaming/playback service, music piracy/downloads, premium paywall, multi-community platform, broad AI automation, mandatory integration with Voyager Finance, social network complexity, heavyweight analytics, global notification campaigns, automatic paid services. Public profile indexing, Discogs/Last.fm integrations, challenges/voting and AI recommendations can be considered later after verifying access, terms, costs and demand. Existing Spotify metadata retrieval is not personal listening history.
 
 ## UX rules
 Spanish first, fast mobile interactions, editorial focus on music imagery, clear empty/loading/error states. Do not force registration again for existing Firebase users. No fake claims of synchronization, offline writes or privacy protection.

@@ -59,6 +59,9 @@ async function resolveSpotify(req, res) {
 
 export default async function handler(req, res) {
   res.setHeader?.('Cache-Control', 'no-store');
+  if (process.env.VERCEL_ENV === 'production' && process.env.VITE_SPOTIFY_DISCOVERY_ENABLED !== 'true') {
+    return res.status(503).json({ error: 'Spotify no está disponible' });
+  }
   if ('resolve' in req.query) {
     try { return await resolveSpotify(req, res); }
     catch { return res.status(502).json({ error: 'Spotify no está disponible' }); }

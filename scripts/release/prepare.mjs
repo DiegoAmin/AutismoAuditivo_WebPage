@@ -86,15 +86,40 @@ async function verifyAdmins(project, token) {
   if (!roster.length || roster.length > 50) throw new Error('Could not identify a bounded legacy admin roster');
   const authProject = `https://identitytoolkit.googleapis.com/v1/projects/${project}`;
   const url = new URL(`${authProject}/accounts:lookup`);
-  url.searchParams.set('fields', 'users(localId,email,emailVerified,disabled,customAttributes)');
+  url.searchParams.set('fields', 'users(localId,email,displayName,providerUserInfo(displayName),emailVerified,disabled,customAttributes)');
   const result = await request(url, token, { email: roster }, 'admin account lookup', project);
+  const root = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+  const documentRoot = `projects/${project}/databases/(default)/documents/users/`;
+  const profiles = new Map();
+  const accountsFound = result.users ?? [];
+  if (accountsFound.length) {
+    const rows = await request(`${root}:batchGet`, token, {
+      documents: accountsFound.map(account => documentRoot + account.localId),
+      mask: { fieldPaths: ['username'] },
+    }, 'legacy admin profile lookup', project);
+    for (const { found } of rows) {
+      if (found) profiles.set(found.name, found.fields?.username?.stringValue);
+    }
+  }
   const hasClaim = account => {
     try { return JSON.parse(account?.customAttributes ?? '{}').admin === true; }
     catch { return false; }
   };
+  const names = {
+    Diego: /\bdiego/,
+    Majo: /\b(?:majo|maria[ ._-]*jose)/,
+    Luis: /\bluis/,
+    Issaac: /\b(?:issaac|isaac|isac)\b/,
+  };
+  const normalizeName = value => (value ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   const records = roster.map((email, index) => {
     const found = (result.users ?? []).find(account => account.email?.toLowerCase() === email);
-    return { ruleEntry: index + 1, uid: found?.localId, verified: found?.emailVerified === true,
+    const labels = [found?.displayName, found?.email?.split('@')[0],
+      profiles.get(documentRoot + found?.localId), ...(found?.providerUserInfo ?? []).map(provider => provider.displayName),
+    ].map(normalizeName);
+    const matches = Object.entries(names).filter(([, pattern]) => labels.some(label => pattern.test(label)));
+    return { ruleEntry: index + 1, uid: found?.localId, approvedName: matches.length === 1 ? matches[0][0] : null,
+      verified: found?.emailVerified === true,
       disabled: found?.disabled === true, adminClaim: hasClaim(found) };
   });
   const rosterUids = new Set(records.map(account => account.uid).filter(Boolean));
@@ -113,8 +138,11 @@ async function verifyAdmins(project, token) {
       .map(account => ({ uid: account.localId, disabled: account.disabled === true })));
     pageToken = response.nextPageToken;
   } while (pageToken);
+  const namesMatched = Object.keys(names).filter(name => records.filter(record => record.approvedName === name
+    && record.uid && record.verified && !record.disabled).length === 1);
   return {
     summary: {
+      namesMatched, unresolvedNames: Object.keys(names).filter(name => !namesMatched.includes(name)),
       legacyRuleEntries: roster.length, accountsFound: records.filter(entry => entry.uid).length,
       verifiedEmail: records.filter(entry => entry.verified).length, disabled: records.filter(entry => entry.disabled).length,
       adminClaim: records.filter(entry => entry.adminClaim).length,
@@ -182,9 +210,6 @@ async function main() {
   if (flags.apply) {
     if (digest !== flags.expect) throw new Error('The data changed since the approved dry-run');
     if (!emulator && plan.manual.length) throw new Error('Resolve manual cases and obtain a fresh inventory before live apply');
-    if (!emulator && plan.jobs.some(job => job.retainsReferences) && !process.env.MUSIQUE_SPOTIFY_RETENTION_APPROVAL?.trim()) {
-      throw new Error('Provider approval for retained references is required for live apply');
-    }
     for (let index = 0; index < plan.jobs.length; index += 100) {
       const writes = plan.jobs.slice(index, index + 100).flatMap(job => job.writes);
       await request(`${root}:commit`, token, { writes }, `migration batch after ${index} completed documents`);

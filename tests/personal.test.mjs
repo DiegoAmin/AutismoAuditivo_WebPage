@@ -30,12 +30,12 @@ test('datos privados por UID, identidad de origen y flujos personales en Firesto
   const guest = client('personal-guest');
   const uid = 'alice';
   const denied = { code: 'permission-denied' };
-  const album = { provider: 'spotify', kind: 'album', id: 'FixtureAlbum', name: 'Álbum sintético', artist: 'Cuenta de prueba' };
-  const oldBanger = musicFromBanger({
+  const album = { provider: 'musicbrainz', kind: 'album', id: '12345678-1234-1234-1234-123456789abc', name: 'Álbum sintético', artist: 'Cuenta de prueba' };
+  const banger = musicFromBanger({
     type: 'album', itemName: album.name, artistName: album.artist,
-    spotifyUrl: 'https://open.spotify.com/intl-es/album/FixtureAlbum?si=demo',
+    catalogIdentity: { provider: 'musicbrainz', id: album.id },
   });
-  const results = await Promise.all([saveMusic(alice, uid, album), saveMusic(alice, uid, oldBanger)]);
+  const results = await Promise.all([saveMusic(alice, uid, album), saveMusic(alice, uid, banger)]);
   assert.deepEqual(results.sort(), [false, true]);
 
   const library = personalCollection(alice, uid, 'library');
@@ -46,7 +46,7 @@ test('datos privados por UID, identidad de origen y flujos personales en Firesto
   assert.equal(saved.data().item.provider, album.provider);
   await updateLibraryEntry(alice, uid, saved.id, { status: 'wishlist', favorite: true, rating: 4, note: 'Nota privada' });
   assert.equal(await saveMusic(alice, uid, musicFromBanger({
-    type: 'album', itemName: 'Título mostrado distinto', catalogIdentity: { provider: 'spotify', id: album.id },
+    type: 'album', itemName: 'Título mostrado distinto', catalogIdentity: { provider: 'musicbrainz', id: album.id },
   })), false);
   const afterDuplicate = (await getDocFromServer(saved.ref)).data();
   assert.equal(afterDuplicate.status, 'wishlist');
@@ -55,11 +55,9 @@ test('datos privados por UID, identidad de origen y flujos personales en Firesto
   assert.equal(afterDuplicate.note, 'Nota privada');
   await updateLibraryEntry(alice, uid, saved.id, { status: 'listened', favorite: true, rating: 5, note: 'Nota privada' });
 
-  assert.equal(await saveMusic(alice, uid, { ...album, provider: 'fixture-provider' }), true);
+  await assert.rejects(saveMusic(alice, uid, { ...album, provider: 'spotify' }), /MusicBrainz/);
   assert.equal(await saveMusic(alice, uid, { ...album, kind: 'track' }), true);
-  const unidentified = { provider: 'fixture-provider', kind: 'track', name: 'Sin ID', artist: 'A' };
-  assert.equal(await saveMusic(alice, uid, unidentified), true);
-  assert.equal(await saveMusic(alice, uid, { ...unidentified, name: ' sin  id ', artist: 'a' }), false);
+  await assert.rejects(saveMusic(alice, uid, { ...album, id: undefined }), /MusicBrainz/);
   await assert.rejects(updateDoc(saved.ref, { item: { ...album, id: 'altered' }, updatedAt: serverTimestamp() }), denied);
   assert.equal(await saveMusic(bob, 'bob', album), true);
 

@@ -1,6 +1,6 @@
 # Voyager Musique
 
-Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Auditivo. La aplicación usa React, Vite, React Router, Firebase Auth, Firestore y una función de Vercel para buscar en Spotify. TypeScript se incorpora por módulos.
+Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Auditivo. La aplicación usa React, Vite, React Router, Firebase Auth, Firestore y funciones de Vercel para Spotify y MusicBrainz. TypeScript se incorpora por módulos.
 
 **v2.0.0 está en preparación.** Consulta el [changelog](CHANGELOG.md), la [propuesta de integración](https://github.com/DiegoAmin/AutismoAuditivo_WebPage/pull/4) y los [criterios de lanzamiento](ROADMAP.md#release-readiness).
 
@@ -14,7 +14,7 @@ Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Audi
 
 - Al coronar un artista en la Ruleta se abre una sesión con progreso y reseñas propios. El historial enlaza a cada foro y conserva un acceso separado a las reseñas anteriores con semana desconocida.
 - Las respuestas y reacciones de Foro, y las reacciones de Bangers, se actualizan desde la versión vigente de la publicación. Editar una reseña conserva sus interacciones.
-- El catálogo identifica cada resultado por proveedor y tipo, con ID de origen cuando está disponible. Spotify es el adaptador activo. `/api/spotify` conserva sus parámetros y formatos de respuesta.
+- El catálogo identifica cada resultado por proveedor y tipo, con ID de origen cuando está disponible. Spotify ofrece descubrimiento. El flujo de MusicBrainz permite guardar selecciones en Firestore. `/api/spotify` conserva sus parámetros y formatos de respuesta.
 
 ## Cambios de Personal
 
@@ -40,7 +40,7 @@ firebase emulators:start --only auth,firestore --project demo-musique --config f
 
 En otra terminal, ejecuta `npm run dev`. El botón de acceso abre el proveedor Google simulado por Auth Emulator. Usa cuentas y datos ficticios. Puedes importar datos de prueba con `--import`. Las reglas del emulador limitan las escrituras comunitarias según la autoría o el rol y reservan los datos personales al UID propietario.
 
-El frontend local y los builds de preview apuntan a los emuladores en `127.0.0.1`. La búsqueda necesita una respuesta simulada o un entorno de desarrollo de Spotify aislado con la función Vercel disponible en la misma URL. Vite por sí solo sirve el frontend.
+El frontend local y los builds de preview apuntan a los emuladores en `127.0.0.1`. Vite por sí solo sirve el frontend. Para buscar con los emuladores, usa Vercel CLI en desarrollo local o respuestas simuladas. La función de MusicBrainz necesita Firestore local en el mismo equipo y un token de Auth Emulator.
 
 ## Validación
 
@@ -65,9 +65,11 @@ Las nuevas sesiones se habilitan automáticamente en emuladores. En producción,
 
 La prueba enfocada se ejecuta con `node --test tests/community.test.mjs` (Node 22.18 o posterior) contra una instancia desechable del emulador de Firestore. Usa el proyecto `demo-musique-community-test`, el puerto `8180` y `firestore.rules`.
 
-Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producción, verifica primero las reglas reales para `users/{uid}/library`, `listeningDiary` y `physicalCollection`, el campo opcional `catalogIdentity` de Bangers y las condiciones de almacenamiento de metadatos del proveedor. Los tops y el himno conservan sus selecciones y usan referencias para las nuevas escrituras de Spotify.
+Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producción, verifica primero las reglas reales para `users/{uid}/library`, `listeningDiary` y `physicalCollection`, el campo opcional `catalogIdentity` de Bangers y ejecutar la migración autorizada. El himno, los tops y las selecciones guardables utilizan MusicBrainz para nuevas escrituras.
 
-La biblioteca deduplica por proveedor, tipo e ID. Un Banger anterior se puede guardar cuando su enlace permite recuperar una identidad inequívoca. La consulta de Spotify devuelve metadatos para la vista activa y usa respuestas sin caché. El JSON de exportación conserva datos aportados por el usuario y omite los identificadores, nombres, imágenes y enlaces recibidos de Spotify. Las escuchas distintas pueden compartir álbum y fecha.
+La biblioteca deduplica por proveedor, tipo y MBID. Se puede guardar desde Explorar en el catálogo MusicBrainz y desde Bangers vinculados a ese catálogo. El JSON v3 incluye contenido aportado por el usuario y datos principales de MusicBrainz (nombre, crédito, tipo y MBID). Spotify responde sin caché y conserva atribución y enlace en la vista de descubrimiento. Sus resultados permanecen en esa vista sin enviarse a MusicBrainz ni exportarse. Las escuchas distintas pueden compartir álbum y fecha. [Licencia CC0 de datos principales](https://musicbrainz.org/doc/About/Data_License)
+
+MusicBrainz busca artistas, grupos de lanzamientos y grabaciones. La función identifica a Voyager Musique en el agente de usuario y usa una reserva compartida en Firestore para espaciar consultas. Devuelve un estado de espera si la reserva está ocupada. Firebase valida el token. MusicBrainz recibe la consulta y el agente de usuario. Las respuestas privadas de la API quedan fuera de la caché de la PWA. Respeta las condiciones para uso no comercial o gestiona el plan correspondiente. [API y límites de MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting)
 
 Para validar Personal, inicia un emulador de Firestore desechable con `firestore.rules`, el proyecto `demo-musique-personal-test` y el puerto `8280`. Ejecuta `node --test tests/personal.test.mjs` con Node 22.18 o posterior.
 
@@ -78,12 +80,13 @@ El proyecto consultado usa Vite y Node.js 24. `vercel.json` fija la salida en `d
 | Variables | Configuración prevista |
 |---|---|
 | `VITE_API_KEY`, `VITE_AUTH_DOMAIN`, `VITE_PROJECT_ID`, `VITE_STORAGE_BUCKET`, `VITE_MESSAGING_SENDER_ID`, `VITE_APP_ID` | Configuración web del proyecto Firebase aprobado. Estas variables son visibles en el cliente cuando se incorporan al build. |
+| `VITE_SPOTIFY_DISCOVERY_ENABLED` | `true` en Production tras confirmar con Spotify el uso junto a MusicBrainz. Activa Spotify como buscador inicial y habilita `/api/spotify`. |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Credenciales sensibles de servidor para `/api/spotify`. Verifica el aislamiento de los entornos antes de habilitar previews con Spotify. |
 | `VITE_FIREBASE_THEME_SYNC` | Mantener ausente o en `false` hasta validar las reglas privadas de preferencias. |
 | `VITE_COMMUNITY_SESSIONS` | Mantener ausente o en `false` hasta validar reglas, compatibilidad con clientes anteriores y claims de administración. |
 | `VITE_PERSONAL` | Mantener ausente o en `false` hasta validar la privacidad por UID y resolver la retención de metadatos. |
 
-El inventario de Vercel mostró las seis claves de Firebase y las dos de Spotify con alcance Production y Preview. No se consultaron los valores. Las tres banderas de activación no figuraron en el listado visible. Configura los valores de producción y cualquier entorno aislado solo en la ventana de lanzamiento aprobada. Los flags por sí solos no resuelven las reglas de escritura vigentes ni la persistencia de metadatos en flujos heredados.
+El inventario de Vercel mostró las seis claves de Firebase y las dos de Spotify con alcance Production y Preview. No se consultaron los valores. Las banderas de activación anteriores a MusicBrainz no figuraron en el listado visible. Configura los valores de producción y cualquier entorno aislado solo en la ventana de lanzamiento aprobada. Los flags por sí solos no resuelven las reglas de escritura vigentes ni la persistencia de metadatos en flujos heredados.
 
 El [procedimiento de release](RELEASE.md) define el respaldo, la activación y el rollback.
 

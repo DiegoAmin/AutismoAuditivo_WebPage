@@ -2,7 +2,8 @@ import {
   addDoc, collection, deleteDoc, doc, runTransaction, serverTimestamp, updateDoc, type Firestore,
 } from 'firebase/firestore';
 import type { CatalogItem } from '../catalog/types';
-import { displayMusic, spotifyReference, type DisplayMusic } from '../catalog/reference.ts';
+import { displayMusic, type DisplayMusic } from '../catalog/reference.ts';
+import { musicBrainzSelection } from '../catalog/musicbrainz.ts';
 
 export type PersonalArea = 'library' | 'listeningDiary' | 'physicalCollection';
 export type LibraryStatus = 'pending' | 'listened' | 'wishlist';
@@ -53,38 +54,6 @@ export function musicFromBanger(post: BangerMusic): CatalogItem {
   };
 }
 
-function httpsUrl(value?: string | null) {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function cleanedMusic(input: CatalogItem): CatalogItem {
-  const name = input.name.trim();
-  const provider = input.provider.trim().toLowerCase();
-  if (!name || !provider || !['album', 'track', 'artist'].includes(input.kind)) {
-    throw new Error('Elige un álbum, una canción o un artista.');
-  }
-  const url = httpsUrl(input.url);
-  const image = httpsUrl(input.image);
-  const spotifyId = provider === 'spotify' && url?.hostname === 'open.spotify.com'
-    ? url.pathname.match(new RegExp(`^/(?:intl-[a-z-]+/)?${input.kind}/([A-Za-z0-9]+)/?$`, 'i'))?.[1]
-    : undefined;
-  const id = input.id?.trim() || spotifyId;
-  const artist = input.artist?.trim();
-  return {
-    provider, kind: input.kind, name,
-    ...(id && { id }),
-    ...(artist && { artist }),
-    ...(url && { url: url.href }),
-    ...(image && { image: image.href }),
-  };
-}
-
 const normalized = (value: string) => value.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
 
 function musicIdentity(item: CatalogItem) {
@@ -103,16 +72,15 @@ export function personalCollection(db: Firestore, uid: string, area: PersonalAre
 }
 
 export async function saveMusic(db: Firestore, uid: string, input: CatalogItem) {
-  const reference = spotifyReference(input);
-  if (input.provider === 'spotify' && !reference) throw new Error('Esta entrada de Spotify no tiene un enlace identificable.');
-  const item = cleanedMusic(displayMusic(input, {}));
+  const item = musicBrainzSelection(input);
+  if (!item) throw new Error('Elige un resultado de MusicBrainz.');
   const id = await keyFor(musicIdentity(item));
   const ref = doc(personalCollection(db, uid, 'library'), id);
   return runTransaction(db, async transaction => {
     if ((await transaction.get(ref)).exists()) return false;
     const timestamp = serverTimestamp();
     transaction.set(ref, {
-      item: reference ?? item, status: 'pending', favorite: false, rating: null, note: '', createdAt: timestamp, updatedAt: timestamp,
+      item, status: 'pending', favorite: false, rating: null, note: '', createdAt: timestamp, updatedAt: timestamp,
     });
     return true;
   });
@@ -125,13 +93,13 @@ export function updateLibraryEntry(db: Firestore, uid: string, id: string, detai
 }
 
 function cleanAlbum(details: AlbumDetails): AlbumDetails {
-  const reference = spotifyReference(details.album);
-  if (reference?.kind === 'album') return { album: reference, title: '', artist: '', note: details.note.trim() };
-  const album = details.album ? cleanedMusic(displayMusic(details.album, {})) : null;
-  if (album?.provider === 'spotify') throw new Error('Selecciona un álbum con un enlace de Spotify válido.');
-  const title = album?.name ?? details.title.trim();
-  if (!title || (album && album.kind !== 'album')) throw new Error('Indica un álbum.');
-  return { album, title, artist: album ? album.artist ?? '' : details.artist.trim(), note: details.note.trim() };
+  const album = musicBrainzSelection(details.album);
+  const historical = details.album?.provider === 'historical' && details.album.kind === 'album';
+  if (historical) return { album: { provider: 'historical', kind: 'album' }, title: '', artist: '', note: details.note.trim() };
+  if (details.album && album?.kind !== 'album') throw new Error('Elige un álbum de MusicBrainz o escríbelo manualmente.');
+  const title = album ? '' : details.title.trim();
+  if (!album && !title) throw new Error('Indica un álbum.');
+  return { album, title, artist: album ? '' : details.artist.trim(), note: details.note.trim() };
 }
 
 export async function saveDiaryEntry(db: Firestore, uid: string, details: DiaryDetails, id?: string) {
@@ -152,7 +120,9 @@ export async function savePhysicalEntry(db: Firestore, uid: string, details: Phy
   const format = details.format.trim();
   const edition = details.edition.trim();
   const identity = album.album ? musicIdentity(displayMusic(album.album, {})) : [normalized(album.title), normalized(album.artist)];
-  const id = await keyFor([...identity, normalized(format), normalized(edition)]);
+  const id = album.album?.provider === 'historical' && previousId
+    ? previousId
+    : await keyFor([...identity, normalized(format), normalized(edition)]);
   const records = personalCollection(db, uid, 'physicalCollection');
   const ref = doc(records, id);
   const fields = {

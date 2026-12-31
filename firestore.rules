@@ -24,41 +24,43 @@ service cloud.firestore {
       return value is string && value.size() <= maximum;
     }
 
-    function validMusic(item) {
-      return validSpotifyReference(item) || (item is map && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist', 'image', 'url'])
-        && item.kind in ['album', 'track', 'artist']
-        && limitedText(item.provider, 64) && item.provider.size() > 0
-        && limitedText(item.name, 500) && item.name.size() > 0
-        && limitedText(item.get('id', ''), 500)
-        && limitedText(item.get('artist', ''), 500)
-        && limitedText(item.get('image', ''), 2048) && limitedText(item.get('url', ''), 2048));
+    function validMbid(id) {
+      return id is string && id.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
     }
 
-    function validSpotifyReference(item) {
-      return item is map && item.keys().hasOnly(['provider', 'kind', 'id'])
-        && item.provider == 'spotify' && item.kind in ['album', 'track', 'artist']
-        && item.id is string && item.id.matches('^[A-Za-z0-9]{1,64}$');
+    function validCatalogItem(item) {
+      return item is map && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist'])
+        && item.provider == 'musicbrainz' && item.kind in ['album', 'track', 'artist']
+        && validMbid(item.id) && limitedText(item.name, 500) && item.name.size() > 0
+        && limitedText(item.get('artist', ''), 500);
     }
 
-    function storesReferenceOnly(item) {
-      return item.provider != 'spotify' || validSpotifyReference(item);
+    function validHistoricalItem(item) {
+      return item is map && item.keys().hasOnly(['provider', 'kind'])
+        && item.provider == 'historical' && item.kind in ['album', 'track', 'artist'];
     }
 
-    function storesAlbumReferenceOnly(data) {
-      return data.album == null || data.album.provider != 'spotify'
-        || (validSpotifyReference(data.album) && data.title == '' && data.artist == '');
+    function validStoredAlbum(data) {
+      return data.album == null
+        || (validCatalogItem(data.album) && data.title == '' && data.artist == '');
+    }
+
+    function catalogArtist(data) {
+      let id = data.get('musicBrainzId', null);
+      return (id == null || validMbid(id)) && data.get('spotifyUrl', '') in ['', null]
+        && data.get('spotifyImage', null) == null;
     }
 
     function validLibrary(data) {
       return data.keys().hasOnly(['item', 'status', 'favorite', 'rating', 'note', 'createdAt', 'updatedAt'])
-        && validMusic(data.item) && data.status in ['pending', 'listened', 'wishlist']
+        && data.item is map && data.status in ['pending', 'listened', 'wishlist']
         && data.favorite is bool
         && (data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 5))
         && limitedText(data.note, 2000) && data.updatedAt == request.time;
     }
 
     function validPersonalAlbum(data) {
-      return (data.album == null || (validMusic(data.album) && data.album.kind == 'album'))
+      return (data.album == null || (data.album is map && data.album.kind == 'album'))
         && limitedText(data.title, 500) && (data.album != null || data.title.size() > 0)
         && limitedText(data.artist, 500) && limitedText(data.note, 2000) && data.updatedAt == request.time;
     }
@@ -76,9 +78,16 @@ service cloud.firestore {
         && limitedText(data.format, 80) && limitedText(data.edition, 160) && limitedText(data.condition, 80);
     }
 
-    function validRecommendationIdentity(identity) {
+    function validRecommendationCatalog(data) {
+      let identity = data.catalogIdentity;
       return identity is map && identity.keys().hasOnly(['provider', 'id'])
-        && identity.provider == 'spotify' && identity.id is string && identity.id.matches('^[A-Za-z0-9]{1,64}$');
+        && identity.provider == 'musicbrainz' && validMbid(identity.id)
+        && limitedText(data.itemName, 500) && data.itemName.size() > 0
+        && limitedText(data.artistName, 500) && data.imageUrl == '' && data.spotifyUrl == '';
+    }
+
+    function validReservation(data) {
+      return data.keys().hasOnly(['reservedAt']) && data.reservedAt == request.time;
     }
 
     function validProgress() {
@@ -99,12 +108,11 @@ service cloud.firestore {
     }
 
     function validSession(session) {
-      return session.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'startedAt'])
+      return session.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'startedAt'])
         && session.name is string && session.name.size() > 0 && session.name.size() <= 200
         && session.category in ['actuales', 'ogs']
         && session.artistId is string
-        && session.spotifyUrl is string
-        && session.spotifyImage == null
+        && catalogArtist(session)
         && session.startedAt == request.time;
     }
 
@@ -117,7 +125,7 @@ service cloud.firestore {
         && data.updatedAt == session.startedAt
         && data.name == session.name && data.category == session.category
         && data.artistId == session.artistId
-        && data.spotifyUrl == session.spotifyUrl && data.spotifyImage == session.spotifyImage;
+        && catalogArtist(data) && data.get('musicBrainzId', null) == session.get('musicBrainzId', null);
     }
 
     function preservesPreviousSelection() {
@@ -127,7 +135,7 @@ service cloud.firestore {
         ? archived == {
           'name': before.name,
           'category': before.get('category', null),
-          'spotifyUrl': before.get('spotifyUrl', null),
+          'spotifyUrl': null,
           'spotifyImage': null,
           'updatedAt': before.get('updatedAt', null)
         }
@@ -138,7 +146,7 @@ service cloud.firestore {
       return !('sessionId' in data)
         && limitedText(data.name, 200) && data.name.size() > 0
         && data.category in ['actuales', 'ogs']
-        && data.get('spotifyImage', null) == null && data.updatedAt is timestamp;
+        && catalogArtist(data) && data.updatedAt is timestamp;
     }
 
     function validReview(data) {
@@ -152,16 +160,25 @@ service cloud.firestore {
     }
 
     function allowedSelection(item, kind, previous) {
-      return (validSpotifyReference(item) && item.kind == kind) || item in previous;
+      return item in previous || validTypedSelection(item, kind);
+    }
+
+    function validTypedSelection(item, kind) {
+      return item.provider == 'musicbrainz' && item.kind == kind
+        && item.id.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$')
+        && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist'])
+        && item.name.size() <= 500 && item.name is string;
     }
 
     function allowedSelections(items, kind, previous) {
+      let added = previous is list ? items.removeAll(previous) : items;
+      let count = added.size();
       return items is list && items.size() <= 5
-        && (items.size() < 1 || allowedSelection(items[0], kind, previous))
-        && (items.size() < 2 || allowedSelection(items[1], kind, previous))
-        && (items.size() < 3 || allowedSelection(items[2], kind, previous))
-        && (items.size() < 4 || allowedSelection(items[3], kind, previous))
-        && (items.size() < 5 || allowedSelection(items[4], kind, previous));
+        && (count < 1 || validTypedSelection(added[0], kind))
+        && (count < 2 || validTypedSelection(added[1], kind))
+        && (count < 3 || validTypedSelection(added[2], kind))
+        && (count < 4 || validTypedSelection(added[3], kind))
+        && (count < 5 || validTypedSelection(added[4], kind));
     }
 
     function reviewSelections(data, before) {
@@ -171,9 +188,11 @@ service cloud.firestore {
 
     function profileSelections(data, before) {
       let showcase = data.get('showcaseTrack', null);
+      let tracks = data.get('topTracks', []);
+      let albums = data.get('topAlbums', []);
       return (showcase == null || allowedSelection(showcase, 'track', [before.get('showcaseTrack', null)]))
-        && allowedSelections(data.get('topTracks', []), 'track', before.get('topTracks', []))
-        && allowedSelections(data.get('topAlbums', []), 'album', before.get('topAlbums', []));
+        && allowedSelections(tracks, 'track', before.get('topTracks', []))
+        && allowedSelections(albums, 'album', before.get('topAlbums', []));
     }
 
     function currentReview(data) {
@@ -228,6 +247,12 @@ service cloud.firestore {
           || action.reply == 'remove' && (after == before || removesReply(before, after)));
     }
 
+    match /catalogControl/musicbrainz {
+      allow create: if signedIn() && validReservation(request.resource.data);
+      allow update: if signedIn() && validReservation(request.resource.data)
+        && request.time >= resource.data.reservedAt + duration.value(3, 's');
+    }
+
     match /users/{uid}/preferences/appearance {
       allow get: if owns(uid);
       allow create, update: if owns(uid) && validAppearance();
@@ -240,7 +265,7 @@ service cloud.firestore {
     match /users/{uid}/library/{id} {
       allow read, delete: if owns(uid);
       allow create: if owns(uid) && validLibrary(request.resource.data)
-        && storesReferenceOnly(request.resource.data.item)
+        && validCatalogItem(request.resource.data.item)
         && request.resource.data.createdAt == request.time;
       allow update: if owns(uid) && validLibrary(request.resource.data)
         && changesOnly(['status', 'favorite', 'rating', 'note', 'updatedAt']);
@@ -249,20 +274,21 @@ service cloud.firestore {
     match /users/{uid}/listeningDiary/{id} {
       allow read, delete: if owns(uid);
       allow create: if owns(uid) && validDiary(request.resource.data)
-        && storesAlbumReferenceOnly(request.resource.data)
+        && validStoredAlbum(request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if owns(uid) && validDiary(request.resource.data)
-        && (storesAlbumReferenceOnly(request.resource.data) || changesOnly(['note', 'listenedOn', 'updatedAt']))
+        && (validStoredAlbum(request.resource.data) || changesOnly(['note', 'listenedOn', 'updatedAt']))
         && request.resource.data.createdAt == resource.data.createdAt;
     }
 
     match /users/{uid}/physicalCollection/{id} {
       allow read, delete: if owns(uid);
       allow create: if owns(uid) && validPhysical(request.resource.data)
-        && storesAlbumReferenceOnly(request.resource.data)
+        && validStoredAlbum(request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if owns(uid) && validPhysical(request.resource.data)
-        && (storesAlbumReferenceOnly(request.resource.data) || changesOnly(['note', 'condition', 'status', 'updatedAt']))
+        && (validStoredAlbum(request.resource.data) || changesOnly(['note', 'condition', 'status', 'updatedAt'])
+          || (validHistoricalItem(resource.data.album) && changesOnly(['format', 'edition', 'condition', 'status', 'note', 'updatedAt'])))
         && request.resource.data.createdAt == resource.data.createdAt;
     }
 
@@ -285,7 +311,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
-        && request.resource.data.get('spotifyImage', null) == null
+        && request.resource.data.keys().hasOnly(['name', 'category', 'status', 'addedBy', 'spotifyUrl', 'spotifyImage', 'musicBrainzId'])
+        && catalogArtist(request.resource.data)
         && request.resource.data.category in ['actuales', 'ogs']
         && (request.resource.data.status == 'suggestion'
           || (admin() && request.resource.data.status in ['official', 'history']));
@@ -295,10 +322,10 @@ service cloud.firestore {
 
     match /globals/general {
       allow create: if admin()
-        && request.resource.data.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'sessionId', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'sessionId', 'updatedAt'])
         && (validLegacySelection(request.resource.data) || pairedSelection());
       allow update: if admin()
-        && changesOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'sessionId', 'updatedAt', 'legacySelection'])
+        && changesOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'sessionId', 'updatedAt', 'legacySelection'])
         && (validLegacySelection(request.resource.data) || (preservesPreviousSelection() && pairedSelection()));
     }
 
@@ -335,14 +362,16 @@ service cloud.firestore {
       allow create: if owns(request.resource.data.userId)
         && request.resource.data.keys().hasOnly(['userId', 'userName', 'type', 'itemName', 'artistName',
           'imageUrl', 'spotifyUrl', 'pitch', 'tag', 'reactions', 'createdAt', 'catalogIdentity'])
-        && validRecommendationIdentity(request.resource.data.catalogIdentity)
+        && validRecommendationCatalog(request.resource.data)
         && request.resource.data.type in ['album', 'track']
-        && request.resource.data.itemName == '' && request.resource.data.artistName == ''
-        && request.resource.data.imageUrl == '' && request.resource.data.spotifyUrl == ''
         && request.resource.data.pitch is string && request.resource.data.pitch.size() > 0
         && request.resource.data.pitch.size() <= 220
         && request.resource.data.reactions == {} && request.resource.data.createdAt == request.time;
-      allow update: if reactionUpdate();
+      allow update: if reactionUpdate() || (
+        owns(resource.data.userId) && resource.data.catalogIdentity.provider == 'historical'
+        && changesOnly(['catalogIdentity', 'itemName', 'artistName', 'imageUrl', 'spotifyUrl'])
+        && validRecommendationCatalog(request.resource.data)
+      );
       allow delete: if owns(resource.data.userId) || admin();
     }
 

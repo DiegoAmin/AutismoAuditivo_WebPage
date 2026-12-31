@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.js';
 import { db, personalEnabled } from '../firebase/config.js';
+import { musicBrainzSelection } from '../catalog/musicbrainz';
 import { saveMusic } from './store';
 
 export default function SaveMusicButton({ item }) {
   const { user } = useAuth();
   const [result, setResult] = useState(null);
-  if (!personalEnabled || !user || !item?.name) return null;
+  if (!personalEnabled || !user || !musicBrainzSelection(item)) return null;
   const status = result?.uid === user.uid ? result.status : 'idle';
 
   async function save() {

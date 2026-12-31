@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
 import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import SaveMusicButton from "../personal/SaveMusicButton.jsx";
 import { musicFromBanger } from "../personal/store";
-import { displayMusic, spotifyReference } from "../catalog/reference.ts";
+import { displayMusic } from "../catalog/reference.ts";
+import { musicBrainzSelection } from "../catalog/musicbrainz";
 import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
 import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { setReaction } from "../community/interactions";
@@ -31,7 +32,8 @@ export const Recommendations = () => {
 
   const [recType, setRecType] = useState("album");
   const [searchQuery, setSearchQuery] = useState("");
-  const { items: searchResults, status: searchStatus } = useCatalogResults(recType, searchQuery);
+  const { items: searchResults, status: searchStatus, retry: searchRetry } = useCatalogResults(recType, searchQuery);
+  const [relinkId, setRelinkId] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
   const [pitch, setPitch] = useState("");
   const [selectedTag, setSelectedTag] = useState(VIBE_TAGS[0].id);
@@ -61,20 +63,24 @@ export const Recommendations = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!user || !selectedItem || !pitch.trim()) return;
+    if (!user || !selectedItem || (!relinkId && !pitch.trim())) return;
 
     setActionError("");
     setIsSubmitting(true);
     try {
-      const reference = spotifyReference(selectedItem, recType);
-      if (!reference) throw new Error("El resultado no tiene un identificador válido.");
-      await addDoc(collection(db, "recommendations"), {
-        type: recType,
-        itemName: "",
-        artistName: "",
+      const reference = musicBrainzSelection(selectedItem);
+      if (!reference || reference.kind !== recType) throw new Error("El resultado no tiene un identificador válido.");
+      const catalog = {
+        itemName: reference.name,
+        artistName: reference.artist ?? "",
         imageUrl: "",
         spotifyUrl: "",
         catalogIdentity: { provider: reference.provider, id: reference.id },
+      };
+      if (relinkId) await updateDoc(doc(db, "recommendations", relinkId), catalog);
+      else await addDoc(collection(db, "recommendations"), {
+        type: recType,
+        ...catalog,
         pitch: pitch.trim().slice(0, 220),
         tag: selectedTag,
         userId: user.uid,
@@ -82,6 +88,7 @@ export const Recommendations = () => {
         reactions: {},
         createdAt: serverTimestamp()
       });
+      setRelinkId(null);
       setSelectedItem(null);
       setSearchQuery("");
       setPitch("");
@@ -137,12 +144,13 @@ export const Recommendations = () => {
       </Motion.div>
 
       <Motion.section initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.1 }} className="card" style={{ marginBottom: "2.25rem" }}>
-        <form onSubmit={handleSubmit}>
+        <form id="banger-form" onSubmit={handleSubmit}>
+          {relinkId && <p>Selecciona en MusicBrainz la música de tu recomendación histórica.</p>}
           <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
-            <button type="button" onClick={() => { setRecType("album"); setSelectedItem(null); setSearchQuery(""); }} className="btn" style={{ flex: 1, backgroundColor: recType === "album" ? "var(--text-main)" : "var(--bg-main)", color: recType === "album" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", fontWeight: 700 }}>
+            <button type="button" disabled={Boolean(relinkId)} onClick={() => { setRecType("album"); setSelectedItem(null); setSearchQuery(""); }} className="btn" style={{ flex: 1, backgroundColor: recType === "album" ? "var(--text-main)" : "var(--bg-main)", color: recType === "album" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", fontWeight: 700 }}>
               Recomendar Álbum
             </button>
-            <button type="button" onClick={() => { setRecType("track"); setSelectedItem(null); setSearchQuery(""); }} className="btn" style={{ flex: 1, backgroundColor: recType === "track" ? "var(--text-main)" : "var(--bg-main)", color: recType === "track" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", fontWeight: 700 }}>
+            <button type="button" disabled={Boolean(relinkId)} onClick={() => { setRecType("track"); setSelectedItem(null); setSearchQuery(""); }} className="btn" style={{ flex: 1, backgroundColor: recType === "track" ? "var(--text-main)" : "var(--bg-main)", color: recType === "track" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", fontWeight: 700 }}>
               Recomendar Canción
             </button>
           </div>
@@ -163,8 +171,8 @@ export const Recommendations = () => {
                 </Motion.div>
               ) : (
                 <Motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "relative" }}>
-                  <input type="text" className="input-field" maxLength={250} placeholder={recType === "album" ? "Busca el álbum en Spotify..." : "Busca la canción en Spotify..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%" }} />
-                  <CatalogFeedback status={searchStatus} />
+                  <input type="text" className="input-field" maxLength={120} placeholder={recType === "album" ? "Busca el álbum en MusicBrainz..." : "Busca la canción en MusicBrainz..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%" }} />
+                  <CatalogFeedback status={searchStatus} retry={searchRetry} />
                   {searchResults.length > 0 && (
                     <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {searchResults.map((item, idx) => (
@@ -185,7 +193,7 @@ export const Recommendations = () => {
               <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>¿Por qué la raza tiene que escuchar esto?</label>
               <span style={{ fontSize: "0.75rem", color: pitch.length > 200 ? "var(--accent-red)" : "var(--text-muted)" }}>{pitch.length}/220</span>
             </div>
-            <textarea className="textarea-field" placeholder="Ej. Transición brutal en el minuto 2:10..." value={pitch} maxLength={220} onChange={(e) => setPitch(e.target.value)} style={{ minHeight: "75px" }} required />
+            <textarea className="textarea-field" placeholder="Ej. Transición brutal en el minuto 2:10..." value={pitch} maxLength={220} onChange={(e) => setPitch(e.target.value)} style={{ minHeight: "75px" }} required={!relinkId} disabled={Boolean(relinkId)} />
           </div>
 
           <div style={{ marginBottom: "1.5rem" }}>
@@ -194,7 +202,7 @@ export const Recommendations = () => {
               {VIBE_TAGS.map(t => {
                 const isSelected = selectedTag === t.id;
                 return (
-                  <Motion.button whileTap={{ scale: 0.95 }} key={t.id} type="button" onClick={() => setSelectedTag(t.id)} style={{ background: isSelected ? t.bg : "var(--bg-main)", border: `1px solid ${isSelected ? t.color : "var(--border)"}`, color: isSelected ? t.color : "var(--text-muted)", padding: "0.4rem 0.85rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s" }}>
+                  <Motion.button whileTap={{ scale: 0.95 }} key={t.id} type="button" disabled={Boolean(relinkId)} onClick={() => setSelectedTag(t.id)} style={{ background: isSelected ? t.bg : "var(--bg-main)", border: `1px solid ${isSelected ? t.color : "var(--border)"}`, color: isSelected ? t.color : "var(--text-muted)", padding: "0.4rem 0.85rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s" }}>
                     {t.label}
                   </Motion.button>
                 );
@@ -203,8 +211,13 @@ export const Recommendations = () => {
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <Motion.button whileHover={{ scale: 1.02, filter: "brightness(1.1)" }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || !selectedItem || !pitch.trim()} className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 700, padding: "0.75rem 1.5rem", boxShadow: "0 8px 24px rgba(30, 215, 96, 0.2)" }}>
-              {isSubmitting ? "Subiendo al muro..." : "Colgar en el Muro"}
+            {relinkId && <button type="button" className="btn" onClick={() => {
+              setRelinkId(null);
+              setSelectedItem(null);
+              setSearchQuery("");
+            }}>Cancelar vínculo</button>}
+            <Motion.button whileHover={{ scale: 1.02, filter: "brightness(1.1)" }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || !selectedItem || (!relinkId && !pitch.trim())} className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 700, padding: "0.75rem 1.5rem", boxShadow: "0 8px 24px rgba(30, 215, 96, 0.2)" }}>
+              {isSubmitting ? "Guardando..." : relinkId ? "Guardar vínculo histórico" : "Colgar en el Muro"}
             </Motion.button>
           </div>
         </form>
@@ -259,19 +272,6 @@ export const Recommendations = () => {
                       {tagObj.label}
                     </span>
 
-                    <AnimatePresence>
-                      {isHovered && (
-                        <Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} style={{ position: "absolute", inset: 0, background: "rgba(9, 9, 11, 0.86)", backdropFilter: "blur(6px)", padding: "1.25rem", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", zIndex: 3 }}>
-                          <p style={{ fontSize: "0.88rem", lineHeight: 1.45, color: "#f4f4f5", marginBottom: "1rem", fontStyle: "italic" }}>"{rec.pitch}"</p>
-                          {rec.spotifyUrl && (
-                            <Motion.a whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} href={rec.spotifyUrl} target="_blank" rel="noopener noreferrer" className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", padding: "0.5rem 1rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
-                              Escuchar
-                            </Motion.a>
-                          )}
-                        </Motion.div>
-                      )}
-                    </AnimatePresence>
                   </div>
 
                   <div style={{ padding: "0.85rem 1rem", display: "flex", flexDirection: "column", gap: "0.6rem", flex: 1, justifyContent: "space-between" }}>
@@ -279,6 +279,16 @@ export const Recommendations = () => {
                       <h3 style={{ fontSize: "0.95rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "0.15rem" }} title={music.name}>{music.name}</h3>
                       <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: 0 }}>{music.artist}</p>
                       <SpotifyLink url={music.url} />
+                      {rec.pitch && <p>{rec.pitch}</p>}
+                      {rec.catalogIdentity?.provider === "historical" && user?.uid === rec.userId && (
+                        <a className="text-link" href="#banger-form" onClick={() => {
+                          setRelinkId(rec.id);
+                          setRecType(rec.type);
+                          setSelectedItem(null);
+                          setSearchQuery("");
+                          setActionError("");
+                        }}>Vincular en MusicBrainz</a>
+                      )}
                     </div>
 
                     <SaveMusicButton item={musicFromBanger(rec)} />

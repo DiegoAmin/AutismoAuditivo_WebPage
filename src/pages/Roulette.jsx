@@ -1,3 +1,4 @@
+import { musicBrainzUrl } from "../catalog/musicbrainz";
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, setDoc, doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { communitySessionsEnabled, db } from "../firebase/config.js";
@@ -145,7 +146,8 @@ export const Roulette = () => {
       const artist = {
         name: winner.name.trim(),
         category: winner.category,
-        spotifyUrl: winner.spotifyUrl || "",
+        spotifyUrl: "",
+        musicBrainzId: winner.musicBrainzId ?? null,
         spotifyImage: null,
       };
       if (communitySessionsEnabled) {
@@ -319,7 +321,7 @@ export const Roulette = () => {
               >
                 {displayedArtist.name}
               </Motion.h2>
-              <SpotifyLink url={displayedArtist.spotifyUrl} />
+              <SpotifyLink url={musicBrainzUrl("artist", displayedArtist.musicBrainzId) || displayedArtist.spotifyUrl} />
             </>
           ) : (
             <p style={{ color: "var(--text-muted)", fontSize: "1.05rem", fontStyle: "italic", margin: 0 }}>
