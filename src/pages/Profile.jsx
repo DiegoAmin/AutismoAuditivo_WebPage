@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { updateProfile } from "firebase/auth";
 import { doc, setDoc, getDoc } from "firebase/firestore";
+import { displayMusic, storedSelection } from "../catalog/reference.ts";
+import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
+import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
+import { AtmosphereSettings } from "../components/AtmosphereSettings.jsx";
+import { useAuth } from "../context/useAuth.js";
+import InstallApp from "../pwa/InstallApp.jsx";
+import { motion as Motion, AnimatePresence, Reorder } from "framer-motion";
 
 export const Profile = () => {
   const { user } = useAuth();
@@ -14,17 +21,20 @@ export const Profile = () => {
   // Showcase Track (Himno)
   const [showcaseTrack, setShowcaseTrack] = useState(null);
   const [showcaseQuery, setShowcaseQuery] = useState("");
-  const [showcaseResults, setShowcaseResults] = useState([]);
+  const { items: showcaseResults, status: showcaseStatus, retry: showcaseRetry } = useCatalogResults("track", showcaseQuery);
 
   // Tops (Top 5)
   const [topTracks, setTopTracks] = useState([]);
   const [topAlbums, setTopAlbums] = useState([]);
 
   const [trackQuery, setTrackQuery] = useState("");
-  const [trackResults, setTrackResults] = useState([]);
+  const { items: trackResults, status: trackStatus, retry: trackRetry } = useCatalogResults("track", trackQuery);
+
+  const metadata = useSpotifyMetadata([showcaseTrack, ...topTracks, ...topAlbums]);
+  const showcase = showcaseTrack && displayMusic(showcaseTrack, metadata, "track");
 
   const [albumQuery, setAlbumQuery] = useState("");
-  const [albumResults, setAlbumResults] = useState([]);
+  const { items: albumResults, status: albumStatus, retry: albumRetry } = useCatalogResults("album", albumQuery);
 
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -56,59 +66,18 @@ export const Profile = () => {
     fetchProfile();
   }, [user]);
 
-  // Buscador de Showcase Track (usando fetch correcto al endpoint de Vercel)
-  useEffect(() => {
-    if (!showcaseQuery.trim() || showcaseQuery.length < 2) { setShowcaseResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchTrack=${encodeURIComponent(showcaseQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setShowcaseResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [showcaseQuery]);
-
-  // Buscador de Top Tracks
-  useEffect(() => {
-    if (!trackQuery.trim() || trackQuery.length < 2) { setTrackResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchTrack=${encodeURIComponent(trackQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setTrackResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [trackQuery]);
-
-  // Buscador de Top Albums
-  useEffect(() => {
-    if (!albumQuery.trim() || albumQuery.length < 2) { setAlbumResults([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchAlbum=${encodeURIComponent(albumQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setAlbumResults(data);
-      } catch (err) { console.error(err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [albumQuery]);
-
   const handleAddTrack = (track) => {
     if (topTracks.length >= 5) return alert("Solo puedes tener 5 rolas en tu Top.");
-    if (topTracks.some(t => t.name === track.name && t.artist === track.artist)) return;
+    if (topTracks.some(t => (t.id && t.id === track.id) || (t.name === track.name && t.artist === track.artist))) return;
     setTopTracks([...topTracks, track]);
     setTrackQuery("");
-    setTrackResults([]);
   };
 
   const handleAddAlbum = (album) => {
     if (topAlbums.length >= 5) return alert("Solo puedes tener 5 álbumes en tu Top.");
-    if (topAlbums.some(a => a.name === album.name && a.artist === album.artist)) return;
+    if (topAlbums.some(a => (a.id && a.id === album.id) || (a.name === album.name && a.artist === album.artist))) return;
     setTopAlbums([...topAlbums, album]);
     setAlbumQuery("");
-    setAlbumResults([]);
   };
 
   const handleSave = async (e) => {
@@ -125,12 +94,11 @@ export const Profile = () => {
 
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
-        email: user.email,
         username: username.trim(),
         photoURL: photoUrl.trim(),
-        showcaseTrack: showcaseTrack,
-        topTracks: topTracks,
-        topAlbums: topAlbums,
+        showcaseTrack: showcaseTrack ? storedSelection(showcaseTrack) : null,
+        topTracks: topTracks.map(item => storedSelection(item)),
+        topAlbums: topAlbums.map(item => storedSelection(item)),
         updatedAt: new Date()
       }, { merge: true });
 
@@ -147,7 +115,7 @@ export const Profile = () => {
   if (!user || isLoading) return <div style={{ textAlign: "center", padding: "3rem", color: "var(--text-muted)" }}>Cargando perfil...</div>;
 
   return (
-    <motion.main 
+    <Motion.main
       className="page-container" 
       style={{ maxWidth: "760px", margin: "0 auto" }}
       initial={{ opacity: 0 }}
@@ -173,7 +141,10 @@ export const Profile = () => {
           <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>{user.email}</span>
         </div>
 
-        <form onSubmit={handleSave}>
+      <AtmosphereSettings />
+      <InstallApp />
+
+      <form onSubmit={handleSave}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "2rem" }}>
             <div>
               <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "0.85rem", fontWeight: 600 }}>Nombre de Usuario</label>
@@ -199,27 +170,28 @@ export const Profile = () => {
             {showcaseTrack ? (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-card)", border: "1px solid var(--border)", padding: "0.75rem 1rem", borderRadius: "12px", marginTop: "1rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-                  {showcaseTrack.image && <img src={showcaseTrack.image} alt="" style={{ width: "45px", height: "45px", borderRadius: "8px", objectFit: "cover" }} />}
+                  {showcase.image && <img src={showcase.image} alt="" style={{ width: "45px", height: "45px", borderRadius: "8px", objectFit: "contain" }} />}
                   <div>
-                    <strong style={{ fontSize: "0.95rem", display: "block" }}>{showcaseTrack.name}</strong>
-                    <span style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>{showcaseTrack.artist}</span>
+                    <strong style={{ fontSize: "0.95rem", display: "block" }}>{showcase.name}</strong>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>{showcase.artist}</span><SpotifyLink url={showcase.url} />
                   </div>
                 </div>
                 <button type="button" onClick={() => setShowcaseTrack(null)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontWeight: 700, fontSize: "0.85rem" }}>Quitar</button>
               </div>
             ) : (
               <div style={{ position: "relative", marginTop: "1rem" }}>
-                <input type="text" className="input-field" placeholder="Busca tu himno en Spotify..." value={showcaseQuery} onChange={(e) => setShowcaseQuery(e.target.value)} style={{ width: "100%" }} />
+                <input type="text" className="input-field" placeholder="Busca tu himno en MusicBrainz..." value={showcaseQuery} onChange={(e) => setShowcaseQuery(e.target.value)} style={{ width: "100%" }} />
                 <AnimatePresence>
-                  {showcaseResults.length > 0 && (
-                    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+                  <CatalogFeedback status={showcaseStatus} retry={showcaseRetry} />
+                {showcaseResults.length > 0 && (
+                    <Motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {showcaseResults.map((t, idx) => (
-                        <div key={idx} onClick={() => { setShowcaseTrack(t); setShowcaseQuery(""); setShowcaseResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                          {t.image && <img src={t.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} />}
+                        <div key={idx} onClick={() => { setShowcaseTrack(t); setShowcaseQuery(""); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
+                          {t.image && <img src={t.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "contain" }} />}
                           <div style={{ fontSize: "0.85rem" }}><strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span></div>
                         </div>
                       ))}
-                    </motion.div>
+                    </Motion.div>
                   )}
                 </AnimatePresence>
               </div>
@@ -236,11 +208,12 @@ export const Profile = () => {
             {topTracks.length < 5 && (
               <div style={{ position: "relative", marginBottom: "1rem" }}>
                 <input type="text" className="input-field" placeholder="Busca una canción..." value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)} style={{ width: "100%" }} />
+                <CatalogFeedback status={trackStatus} retry={trackRetry} />
                 {trackResults.length > 0 && (
                   <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                     {trackResults.map((t, idx) => (
                       <div key={idx} onClick={() => handleAddTrack(t)} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                        {t.image && <img src={t.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
+                        {t.image && <img src={t.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "contain" }} />}
                         <div style={{ fontSize: "0.85rem" }}><strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span></div>
                       </div>
                     ))}
@@ -256,7 +229,7 @@ export const Profile = () => {
               onReorder={setTopTracks} 
               style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}
             >
-              {topTracks.map((t, idx) => (
+              {topTracks.map((t, idx) => { const item = displayMusic(t, metadata, "track"); return (
                 <Reorder.Item 
                   key={t.id || `${t.name}-${idx}`} 
                   value={t} 
@@ -266,17 +239,17 @@ export const Profile = () => {
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.85rem" }}>
                     <span style={{ fontWeight: 800, color: "var(--accent-amber)", width: "15px", textAlign: "center" }}>{idx + 1}</span>
                     <span style={{ color: "var(--text-muted)", opacity: 0.5, cursor: "grab" }}>⋮⋮</span>
-                    {t.image && <img src={t.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "6px", objectFit: "cover" }} />}
+                    {item.image && <img src={item.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "6px", objectFit: "contain" }} />}
                     <div style={{ display: "flex", flexDirection: "column" }}>
-                      <strong style={{ display: "block" }}>{t.name}</strong>
-                      <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{t.artist}</span>
+                      <strong style={{ display: "block" }}>{item.name}</strong>
+                      <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{item.artist}</span><SpotifyLink url={item.url} />
                     </div>
                   </div>
                   <button type="button" onClick={() => setTopTracks(topTracks.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontSize: "1.1rem", padding: "0.2rem" }}>
                     ✕
                   </button>
                 </Reorder.Item>
-              ))}
+              ); })}
             </Reorder.Group>
           </div>
 
@@ -290,11 +263,12 @@ export const Profile = () => {
             {topAlbums.length < 5 && (
               <div style={{ position: "relative", marginBottom: "1rem" }}>
                 <input type="text" className="input-field" placeholder="Busca un álbum..." value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} style={{ width: "100%" }} />
+                <CatalogFeedback status={albumStatus} retry={albumRetry} />
                 {albumResults.length > 0 && (
                   <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                     {albumResults.map((a, idx) => (
                       <div key={idx} onClick={() => handleAddAlbum(a)} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                        {a.image && <img src={a.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
+                        {a.image && <img src={a.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "contain" }} />}
                         <div style={{ fontSize: "0.85rem" }}><strong>{a.name}</strong> <span style={{ color: "var(--text-muted)" }}>({a.artist})</span></div>
                       </div>
                     ))}
@@ -310,7 +284,7 @@ export const Profile = () => {
               onReorder={setTopAlbums} 
               style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}
             >
-              {topAlbums.map((a, idx) => (
+              {topAlbums.map((a, idx) => { const item = displayMusic(a, metadata, "album"); return (
                 <Reorder.Item 
                   key={a.id || `${a.name}-${idx}`} 
                   value={a} 
@@ -320,27 +294,27 @@ export const Profile = () => {
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.85rem" }}>
                     <span style={{ fontWeight: 800, color: "var(--accent-amber)", width: "15px", textAlign: "center" }}>{idx + 1}</span>
                     <span style={{ color: "var(--text-muted)", opacity: 0.5, cursor: "grab" }}>⋮⋮</span>
-                    {a.image && <img src={a.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "6px", objectFit: "cover" }} />}
+                    {item.image && <img src={item.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "6px", objectFit: "contain" }} />}
                     <div style={{ display: "flex", flexDirection: "column" }}>
-                      <strong style={{ display: "block" }}>{a.name}</strong>
-                      <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{a.artist}</span>
+                      <strong style={{ display: "block" }}>{item.name}</strong>
+                      <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{item.artist}</span><SpotifyLink url={item.url} />
                     </div>
                   </div>
                   <button type="button" onClick={() => setTopAlbums(topAlbums.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontSize: "1.1rem", padding: "0.2rem" }}>
                     ✕
                   </button>
                 </Reorder.Item>
-              ))}
+              ); })}
             </Reorder.Group>
           </div>
 
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isSaving} className="btn" style={{ width: "100%", backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 800, padding: "1rem", borderRadius: "999px" }}>
+          <Motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isSaving} className="btn" style={{ width: "100%", backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 800, padding: "1rem", borderRadius: "999px" }}>
             {isSaving ? "Guardando en la nube..." : "Guardar Perfil"}
-          </motion.button>
+          </Motion.button>
 
           {message && <p style={{ textAlign: "center", marginTop: "1rem", color: "var(--accent-green)", fontWeight: 700 }}>{message}</p>}
         </form>
       </section>
-    </motion.main>
+    </Motion.main>
   );
 };

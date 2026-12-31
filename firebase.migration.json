@@ -1,0 +1,10 @@
+{
+  "firestore": { "rules": "firestore.migration-readonly.rules" },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 8480 },
+    "hub": { "host": "127.0.0.1", "port": 4491 },
+    "logging": { "host": "127.0.0.1", "port": 4591 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

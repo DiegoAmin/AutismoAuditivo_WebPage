@@ -1,108 +1,92 @@
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
 
+async function spotifyJson(response) {
+  if (!response.ok) throw new Error('Spotify request failed');
+  return response.json();
+}
+
 async function getSpotifyToken() {
   const response = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Authorization': 'Basic ' + Buffer.from(CLIENT_ID + ':' + CLIENT_SECRET).toString('base64')
+      Authorization: 'Basic ' + Buffer.from(CLIENT_ID + ':' + CLIENT_SECRET).toString('base64'),
     },
-    body: 'grant_type=client_credentials'
+    body: 'grant_type=client_credentials',
   });
-  const data = await response.json();
+  const data = await spotifyJson(response);
+  if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('Missing Spotify token');
   return data.access_token;
 }
 
+const searchOptions = [
+  { parameter: 'searchTrack', kind: 'track', limit: 10 },
+  { parameter: 'searchAlbum', kind: 'album', limit: 10 },
+  { parameter: 'searchArtist', kind: 'artist', limit: 5 },
+  { parameter: 'artist', kind: 'artist', limit: 1, exact: true },
+];
+
+function metadata(item, kind) {
+  return {
+    id: item.id,
+    name: item.name || 'Desconocido',
+    ...(kind !== 'artist' && { artist: item.artists?.map(artist => artist.name).join(', ') || 'Desconocido' }),
+    image: (kind === 'track' ? item.album : item)?.images?.[0]?.url ?? null,
+    url: item.external_urls?.spotify || '',
+  };
+}
+
+async function resolveSpotify(req, res) {
+  const value = req.query.resolve;
+  const keys = typeof value === 'string' && value.length <= 600 ? [...new Set(value.split(','))] : [];
+  if (!keys.length || keys.length > 8 || keys.some(key => !/^(album|track|artist):[A-Za-z0-9]{1,64}$/.test(key))) {
+    return res.status(400).json({ error: 'Referencias inválidas' });
+  }
+  const token = await getSpotifyToken();
+  const entries = await Promise.all(keys.map(async key => {
+    const [kind, id] = key.split(':');
+    const response = await fetch(`https://api.spotify.com/v1/${kind}s/${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 404) return null;
+    const item = metadata(await spotifyJson(response), kind);
+    return [key, { ...item, url: item.url || `https://open.spotify.com/${kind}/${id}`, provider: 'spotify', kind, id }];
+  }));
+  return res.status(200).json(Object.fromEntries(entries.filter(Boolean)));
+}
+
 export default async function handler(req, res) {
-  // 1. Extraer TODOS los parámetros válidos de la consulta
-  const { artist, searchTrack, searchAlbum, searchArtist } = req.query;
+  res.setHeader?.('Cache-Control', 'no-store');
+  if (process.env.VERCEL_ENV === 'production' && process.env.VITE_SPOTIFY_DISCOVERY_ENABLED !== 'true') {
+    return res.status(503).json({ error: 'Spotify no está disponible' });
+  }
+  if ('resolve' in req.query) {
+    try { return await resolveSpotify(req, res); }
+    catch { return res.status(502).json({ error: 'Spotify no está disponible' }); }
+  }
+  const search = searchOptions.find(({ parameter }) => req.query[parameter]);
+  const term = search && req.query[search.parameter];
+  if (typeof term !== 'string' || !term.trim() || term.length > 250) {
+    return res.status(400).json({ error: 'Búsqueda inválida' });
+  }
 
   try {
     const token = await getSpotifyToken();
+    const params = new URLSearchParams({ q: term.trim(), type: search.kind, limit: String(search.limit) });
+    const data = await spotifyJson(await fetch(`https://api.spotify.com/v1/search?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }));
+    const items = data[`${search.kind}s`]?.items;
+    if (!Array.isArray(items)) throw new Error('Invalid Spotify response');
 
-    // Búsqueda de canciones
-    if (searchTrack) {
-      const response = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(searchTrack)}&type=track&limit=10`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await response.json();
-      
-      if (!data.tracks || !data.tracks.items) {
-        return res.status(200).json([]);
-      }
-
-      const tracks = data.tracks.items.map(t => ({
-        name: t.name || 'Desconocido',
-        artist: t.artists ? t.artists.map(a => a.name).join(', ') : 'Desconocido',
-        image: t.album && t.album.images && t.album.images[0] ? t.album.images[0].url : null,
-        url: t.external_urls ? t.external_urls.spotify : ''
-      }));
-      return res.status(200).json(tracks);
-    }
-
-    // Búsqueda de álbumes
-    if (searchAlbum) {
-      const response = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(searchAlbum)}&type=album&limit=10`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await response.json();
-
-      if (!data.albums || !data.albums.items) {
-        return res.status(200).json([]);
-      }
-
-      const albums = data.albums.items.map(a => ({
-        name: a.name || 'Desconocido',
-        artist: a.artists ? a.artists.map(art => art.name).join(', ') : 'Desconocido',
-        image: a.images && a.images[0] ? a.images[0].url : null,
-        url: a.external_urls ? a.external_urls.spotify : ''
-      }));
-      return res.status(200).json(albums);
-    }
-
-    // Búsqueda de artistas para el autocompletado en Listas
-    if (searchArtist) {
-      const response = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(searchArtist)}&type=artist&limit=5`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await response.json();
-
-      if (!data.artists || !data.artists.items) {
-        return res.status(200).json([]);
-      }
-
-      const artists = data.artists.items.map(a => ({
-        id: a.id,
-        name: a.name || 'Desconocido',
-        image: a.images && a.images[0] ? a.images[0].url : null,
-        url: a.external_urls ? a.external_urls.spotify : ''
-      }));
-      return res.status(200).json(artists);
-    }
-
-    // Búsqueda de artista exacto (Ruleta / Artista de la Semana)
-    if (!artist) {
-      return res.status(400).json({ error: 'Falta el parámetro de búsqueda' });
-    }
-
-    const response = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(artist)}&type=artist&limit=1`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-    const data = await response.json();
-    
-    if (!data.artists || !data.artists.items.length) {
-      return res.status(404).json({ error: 'Artista no encontrado' });
-    }
-
-    const artistData = data.artists.items[0];
-    return res.status(200).json({
-      name: artistData.name,
-      url: artistData.external_urls ? artistData.external_urls.spotify : '',
-      image: artistData.images && artistData.images[0] ? artistData.images[0].url : null
-    });
-
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
+    const results = items.filter(item => typeof item?.id === 'string').map(item => metadata(item, search.kind));
+    if (!search.exact) return res.status(200).json(results);
+    return results.length
+      ? res.status(200).json(results[0])
+      : res.status(404).json({ error: 'Artista no encontrado' });
+  } catch {
+    return res.status(502).json({ error: 'Spotify no está disponible' });
   }
 }

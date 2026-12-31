@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member() {
+      return request.auth != null;
+    }
+
+    match /{collection}/{id} {
+      allow read: if member()
+        && collection in ['artists', 'globals', 'progress', 'reviews', 'recommendations', 'weeklySessions'];
+    }
+
+    match /weeklySessions/{id}/progress/{uid} {
+      allow read: if member();
+    }
+
+    match /users/{uid}/{section}/{id} {
+      allow read: if member() && request.auth.uid == uid
+        && section in ['private', 'library', 'listeningDiary', 'physicalCollection', 'preferences'];
+    }
+  }
+}

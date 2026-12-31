@@ -1,0 +1,94 @@
+.personal-tabs,
+.personal-actions,
+.personal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.personal-tabs {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.75rem;
+}
+
+.personal-tabs a {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.4rem 0.95rem;
+  text-decoration: none;
+}
+
+.personal-tabs a[aria-current="page"] {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.personal-toolbar {
+  justify-content: space-between;
+  margin-block: 1rem;
+}
+
+.personal-toolbar button {
+  margin-inline-start: auto;
+}
+
+.personal-section,
+.personal-entry,
+.personal-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.personal-section + .personal-section {
+  margin-top: 1.75rem;
+}
+
+.personal-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+
+.personal-fields label,
+.personal-form label {
+  min-width: 0;
+}
+
+.personal-fields .input-field,
+.personal-form .input-field,
+.personal-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+}
+
+.personal-checkbox,
+.personal-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.personal-entry-title img {
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+
+.personal-entry-title h3,
+.personal-note {
+  overflow-wrap: anywhere;
+}
+
+.personal-note {
+  white-space: pre-wrap;
+}
+
+.personal-remove {
+  color: var(--accent-red);
+}

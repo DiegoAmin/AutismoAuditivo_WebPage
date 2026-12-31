@@ -1,8 +1,11 @@
+import { musicBrainzUrl } from "../catalog/musicbrainz";
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot, setDoc, doc, updateDoc } from "firebase/firestore";
-import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
-import { motion, AnimatePresence } from "framer-motion";
+import { collection, onSnapshot, setDoc, doc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { communitySessionsEnabled, db } from "../firebase/config.js";
+import { publishWeeklySession } from "../community/sessions";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
+import { useAuth } from "../context/useAuth.js";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 import { FastAverageColor } from "fast-average-color";
 
 export const Roulette = () => {
@@ -18,6 +21,8 @@ export const Roulette = () => {
   const [spinCount, setSpinCount] = useState(0);
   const [isCrowning, setIsCrowning] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const [published, setPublished] = useState(false);
   
   // Colores reactivos
   const [glowColor, setGlowColor] = useState("var(--accent-green)");
@@ -31,12 +36,21 @@ export const Roulette = () => {
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (!communitySessionsEnabled || !isAdmin) return;
+    return onSnapshot(doc(db, "globals", "general"), { includeMetadataChanges: true }, (snapshot) => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+        setSelection({ sessionId: snapshot.data()?.sessionId ?? null });
+      }
+    }, () => setStatusMessage("No se pudo consultar la selección actual."));
+  }, [isAdmin]);
+
   const rouletteCandidates = artists.filter(
     a => a.category === category && a.status === listType
   );
 
   const handleConfigChange = (type, val) => {
-    if (isSpinning) return;
+    if (isSpinning || isCrowning) return;
     if (type === "category") setCategory(val);
     if (type === "listType") setListType(val);
     resetRoulette();
@@ -45,11 +59,11 @@ export const Roulette = () => {
   const resetRoulette = () => {
     setSpinCount(0);
     setWinner(null);
+    setPublished(false);
     setDisplayedArtist(null);
     setStatusMessage(null);
     setGlowColor("var(--accent-green)");
     setGlowBg("rgba(30, 215, 96, 0.15)");
-    document.body.style.backgroundImage = "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(29, 185, 84, 0.08), transparent)";
   };
 
   // Efecto de color explosivo al sacar al Ganador
@@ -66,9 +80,7 @@ export const Roulette = () => {
           const [r, g, b] = color.value;
           setGlowColor(`rgb(${r}, ${g}, ${b})`);
           setGlowBg(`rgba(${r}, ${g}, ${b}, 0.25)`);
-          
-          // Estallido al fondo
-          document.body.style.backgroundImage = `radial-gradient(ellipse 95% 75% at 50% -10%, rgba(${r}, ${g}, ${b}, 0.2), transparent)`;
+
           fac.destroy();
         } catch (e) {
           console.error("Error al extraer color:", e);
@@ -91,7 +103,6 @@ export const Roulette = () => {
     setGlowColor("var(--border)");
     setGlowBg("transparent");
     
-    document.body.style.backgroundImage = "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(255, 255, 255, 0.03), transparent)";
 
     const maxTicks = 45; 
     let currentTick = 0;
@@ -127,39 +138,29 @@ export const Roulette = () => {
   };
 
   const setArtistOfTheWeek = async () => {
-    if (!winner || !isAdmin) return;
+    if (!winner || !isAdmin || isCrowning || published || (communitySessionsEnabled && !selection)) return;
     setIsCrowning(true);
     setStatusMessage(null);
 
     try {
-      let finalImg = winner.spotifyImage || null;
-      let finalUrl = winner.spotifyUrl || null;
-
-      if (!finalImg) {
-        try {
-          const res = await fetch(`/api/spotify?artist=${encodeURIComponent(winner.name.trim())}`);
-          const data = await res.json();
-          if (data && data.image) {
-            finalImg = data.image;
-            finalUrl = data.url;
-          }
-        } catch (err) {
-          console.error("Error buscando fallback en Spotify:", err);
-        }
-      }
-
-      await setDoc(doc(db, "globals", "general"), {
+      const artist = {
         name: winner.name.trim(),
         category: winner.category,
-        spotifyUrl: finalUrl || `https://open.spotify.com/search/${encodeURIComponent(winner.name.trim())}/artists`,
-        spotifyImage: finalImg,
-        updatedAt: new Date()
-      });
+        spotifyUrl: "",
+        musicBrainzId: winner.musicBrainzId ?? null,
+        spotifyImage: null,
+      };
+      if (communitySessionsEnabled) {
+        await publishWeeklySession(db, artist, winner.id, selection.sessionId);
+      } else {
+        await setDoc(doc(db, "globals", "general"), { ...artist, updatedAt: serverTimestamp() }, { merge: true });
+      }
 
+      setPublished(true);
       setStatusMessage(`✨ "${winner.name}" ha sido fijado como el Artista de la Semana.`);
     } catch (error) {
       console.error("Error al coronar al artista:", error);
-      setStatusMessage("Error al guardar en Firestore.");
+      setStatusMessage(error.code ? "No se pudo guardar la selección." : error.message);
     } finally {
       setIsCrowning(false);
     }
@@ -176,7 +177,7 @@ export const Roulette = () => {
   };
 
   return (
-    <motion.main
+    <Motion.main
       className="page-container"
       style={{ maxWidth: "800px" }}
       initial={{ opacity: 0 }}
@@ -256,13 +257,13 @@ export const Roulette = () => {
       </div>
 
       {statusMessage && (
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0, y: -5 }}
           animate={{ opacity: 1, y: 0 }}
           style={{ padding: "0.85rem 1.25rem", marginBottom: "1.5rem", borderRadius: "10px", backgroundColor: "rgba(59, 130, 246, 0.12)", border: "1px solid rgba(59, 130, 246, 0.3)", color: "#93c5fd", fontSize: "0.9rem" }}
         >
           {statusMessage}
-        </motion.div>
+        </Motion.div>
       )}
 
       {/* SECCIÓN PRINCIPAL DE LA RULETA */}
@@ -273,7 +274,7 @@ export const Roulette = () => {
         </div>
 
         {/* CONTENEDOR DEL ARTISTA SELECCIONADO */}
-        <motion.div
+        <Motion.div
           animate={{ boxShadow: winner ? `0 0 45px ${glowBg}` : "inset 0 4px 20px rgba(0,0,0,0.5)", borderColor: glowColor }}
           transition={{ duration: 0.5 }}
           style={{
@@ -293,7 +294,7 @@ export const Roulette = () => {
           {displayedArtist ? (
             <>
               {displayedArtist.spotifyImage ? (
-                <motion.img
+                <Motion.img
                   key={displayedArtist.id || displayedArtist.name}
                   src={displayedArtist.spotifyImage}
                   alt={displayedArtist.name}
@@ -314,12 +315,13 @@ export const Roulette = () => {
                 <div style={{ fontSize: "3rem", marginBottom: "0.5rem" }}>🎤</div>
               )}
 
-              <motion.h2 
+              <Motion.h2
                 animate={{ color: glowColor }}
                 style={{ fontSize: "clamp(1.6rem, 4vw, 2.4rem)", fontWeight: 800, margin: 0 }}
               >
                 {displayedArtist.name}
-              </motion.h2>
+              </Motion.h2>
+              <SpotifyLink url={musicBrainzUrl("artist", displayedArtist.musicBrainzId) || displayedArtist.spotifyUrl} />
             </>
           ) : (
             <p style={{ color: "var(--text-muted)", fontSize: "1.05rem", fontStyle: "italic", margin: 0 }}>
@@ -332,7 +334,7 @@ export const Roulette = () => {
               {spinCount === 1 ? "1er descarte completado." : "2do descarte completado. ¡El siguiente tiro es el definitivo!"}
             </p>
           )}
-        </motion.div>
+        </Motion.div>
 
         {/* BOTON DE TIRAR (Visible si no hay ganador aún) */}
         {!winner && isAdmin && spinCount < 3 && (
@@ -358,7 +360,7 @@ export const Roulette = () => {
 
         {/* ACCIONES DEL GANADOR */}
         {winner && isAdmin && (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             
             {listType === "suggestion" && (
               <button
@@ -371,28 +373,29 @@ export const Roulette = () => {
               </button>
             )}
 
-            <motion.button
+            <Motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={setArtistOfTheWeek}
-              disabled={isCrowning}
+              disabled={isCrowning || published || (communitySessionsEnabled && !selection)}
               className="btn"
               style={{ width: "100%", backgroundColor: glowColor, color: "#000", fontWeight: 800, padding: "0.85rem", borderRadius: "999px", boxShadow: `0 6px 20px ${glowBg}` }}
             >
               {isCrowning ? "Sincronizando..." : "Coronar como Artista de la Semana"}
-            </motion.button>
+            </Motion.button>
 
             <button
               type="button"
               onClick={resetRoulette}
+              disabled={isCrowning}
               style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.85rem", textDecoration: "underline", marginTop: "0.25rem" }}
             >
               Reiniciar ruleta
             </button>
-          </motion.div>
+          </Motion.div>
         )}
       </section>
-    </motion.main>
+    </Motion.main>
   );
 };

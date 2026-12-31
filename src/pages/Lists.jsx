@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
-import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "../context/useAuth.js";
+import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
+import { musicBrainzSelection, musicBrainzUrl } from "../catalog/musicbrainz";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
   const { user, isAdmin } = useAuth();
@@ -12,7 +16,7 @@ export const Lists = () => {
   const [newStatus, setNewStatus] = useState(isAdmin ? "official" : "suggestion");
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
+  const { items: searchResults, status: searchStatus, retry: searchRetry } = useCatalogResults("artist", searchQuery);
   const [selectedArtist, setSelectedArtist] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -25,24 +29,6 @@ export const Lists = () => {
     return () => unsubscribe();
   }, []);
 
-  // Autocompletado de Spotify al escribir
-  useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchArtist=${encodeURIComponent(searchQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setSearchResults(data);
-      } catch (err) {
-        console.error("Error buscando en Spotify:", err);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
   // Filtrado por época y orden alfabético
   const currentArtists = artists.filter(a => a.category === activeTab);
   const sortByAlphabet = (a, b) => (a.name || "").localeCompare(b.name || "", "es", { sensitivity: "base" });
@@ -53,7 +39,7 @@ export const Lists = () => {
 
   const handleAddArtist = async (e) => {
     e.preventDefault();
-    const artistName = selectedArtist ? selectedArtist.name : searchQuery.trim();
+    const artistName = (selectedArtist?.listName ?? searchQuery).trim();
     if (!artistName || !user) return;
 
     const finalStatus = isAdmin ? newStatus : "suggestion";
@@ -65,17 +51,17 @@ export const Lists = () => {
 
     setIsSubmitting(true);
     try {
+      const reference = musicBrainzSelection(selectedArtist);
       await addDoc(collection(db, "artists"), {
         name: artistName,
         category: activeTab,
         status: finalStatus,
         addedBy: user.displayName || user.uid,
-        spotifyImage: selectedArtist?.image || null,
-        spotifyUrl: selectedArtist?.url || null
+        spotifyImage: null,
+        musicBrainzId: reference?.id ?? null
       });
       setSelectedArtist(null);
       setSearchQuery("");
-      setSearchResults([]);
     } catch (error) {
       console.error("Error al agregar artista:", error);
     } finally {
@@ -118,7 +104,7 @@ export const Lists = () => {
   ];
 
   return (
-    <motion.main
+    <Motion.main
       className="page-container"
       style={{ maxWidth: "1200px" }}
       initial={{ opacity: 0 }}
@@ -169,7 +155,7 @@ export const Lists = () => {
 
             <AnimatePresence mode="wait">
               {selectedArtist ? (
-                <motion.div
+                <Motion.div
                   key="selected"
                   initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -186,9 +172,13 @@ export const Lists = () => {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                     {selectedArtist.image && (
-                      <img src={selectedArtist.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "cover" }} />
+                      <img src={selectedArtist.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "contain" }} />
                     )}
-                    <strong style={{ fontSize: "0.9rem" }}>{selectedArtist.name}</strong>
+                    <label>Nombre en la lista
+                      <input className="input-field" value={selectedArtist.listName} maxLength={200} required
+                        onChange={event => setSelectedArtist({ ...selectedArtist, listName: event.target.value })} />
+                    </label>
+                    <SpotifyLink url={selectedArtist.url} />
                   </div>
                   <button
                     type="button"
@@ -197,20 +187,21 @@ export const Lists = () => {
                   >
                     Quitar
                   </button>
-                </motion.div>
+                </Motion.div>
               ) : (
-                <motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <Motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <input
                     type="text"
                     className="input-field"
-                    placeholder={`Agregar a ${activeTab === "actuales" ? "Actuales" : "OG's"}...`}
+                    maxLength={200} placeholder={`Agregar a ${activeTab === "actuales" ? "Actuales" : "OG's"}...`}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{ width: "100%", padding: "0.65rem 1rem" }}
                   />
+                  <CatalogFeedback status={searchStatus} retry={searchRetry} />
                   <AnimatePresence>
                     {searchResults.length > 0 && (
-                      <motion.div
+                      <Motion.div
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
@@ -233,9 +224,8 @@ export const Lists = () => {
                           <div
                             key={idx}
                             onClick={() => {
-                              setSelectedArtist(item);
+                              setSelectedArtist({ ...item, listName: searchQuery.trim() });
                               setSearchQuery("");
-                              setSearchResults([]);
                             }}
                             style={{
                               padding: "0.5rem 1rem",
@@ -249,15 +239,15 @@ export const Lists = () => {
                             onMouseOut={(e) => (e.currentTarget.style.background = "transparent")}
                           >
                             {item.image && (
-                              <img src={item.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "cover" }} />
+                              <img src={item.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "contain" }} />
                             )}
-                            <strong style={{ fontSize: "0.85rem" }}>{item.name}</strong>
+                            <strong style={{ fontSize: "0.85rem" }}>{item.name}</strong><SpotifyLink url={item.url} />
                           </div>
                         ))}
-                      </motion.div>
+                      </Motion.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </Motion.div>
               )}
             </AnimatePresence>
           </div>
@@ -280,7 +270,7 @@ export const Lists = () => {
             </select>
           </div>
 
-          <motion.button
+          <Motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.95 }}
             type="submit"
@@ -296,7 +286,7 @@ export const Lists = () => {
             }}
           >
             {isSubmitting ? "..." : "Agregar"}
-          </motion.button>
+          </Motion.button>
         </form>
 
         {!isAdmin && (
@@ -334,7 +324,7 @@ export const Lists = () => {
             <ul className="board-list">
               <AnimatePresence>
                 {col.items.map((artist) => (
-                  <motion.li
+                  <Motion.li
                     key={artist.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -347,7 +337,7 @@ export const Lists = () => {
                         <img
                           src={artist.spotifyImage}
                           alt=""
-                          style={{ width: "24px", height: "24px", borderRadius: "50%", objectFit: "cover" }}
+                          style={{ width: "24px", height: "24px", borderRadius: "50%", objectFit: "contain" }}
                           onError={(e) => {
                             e.target.style.display = "none";
                             if (e.target.nextSibling) e.target.nextSibling.style.display = "inline";
@@ -368,6 +358,7 @@ export const Lists = () => {
                       >
                         {artist.name}
                       </span>
+                      <SpotifyLink url={musicBrainzUrl("artist", artist.musicBrainzId)} />
                     </div>
 
                     {(!col.adminOnly || isAdmin) && (
@@ -383,7 +374,7 @@ export const Lists = () => {
                         </svg>
                       </button>
                     )}
-                  </motion.li>
+                  </Motion.li>
                 ))}
               </AnimatePresence>
 
@@ -396,6 +387,6 @@ export const Lists = () => {
           </div>
         ))}
       </div>
-    </motion.main>
+    </Motion.main>
   );
 };

@@ -1,7 +1,7 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from "firebase/auth";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
 
@@ -16,7 +16,19 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+export const useEmulators = __FIREBASE_ENV__ === "emulator";
+const app = initializeApp(useEmulators
+  ? { projectId: "demo-musique", apiKey: "demo-musique", appId: "demo-musique", authDomain: "localhost" }
+  : firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+export const themeSyncEnabled = useEmulators || import.meta.env.VITE_FIREBASE_THEME_SYNC === "true";
+export const communitySessionsEnabled = useEmulators || import.meta.env.VITE_COMMUNITY_SESSIONS === "true";
+export const spotifyDiscoveryEnabled = useEmulators || import.meta.env.VITE_SPOTIFY_DISCOVERY_ENABLED === "true";
+export const personalEnabled = useEmulators || import.meta.env.VITE_PERSONAL === "true";
+
+if (useEmulators) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}

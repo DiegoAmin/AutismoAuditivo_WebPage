@@ -1,38 +1,40 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { useState, useEffect } from "react";
+import { onIdTokenChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase/config.js";
 
-const AuthContext = createContext();
-
-// AQUÍ DEFINIMOS A LOS JEFES
-const ADMIN_EMAILS = [
-  "logrosluisma@gmail.com",
-  "sancheziguti@gmail.com",
-  "diegoaminhernandez@gmail.com"
-];
+import { AuthContext } from "./useAuth.js";
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [adminUid, setAdminUid] = useState(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    let version = 0;
+    const unsubscribe = onIdTokenChanged(auth, async (currentUser) => {
+      const request = ++version;
       setUser(currentUser);
       setLoading(false);
+      if (!currentUser) {
+        setAdminUid(null);
+        return;
+      }
+      const token = await currentUser.getIdTokenResult().catch(() => null);
+      if (request === version) setAdminUid(token?.claims.admin === true ? currentUser.uid : null);
     });
-    return () => unsubscribe();
+    return () => {
+      version++;
+      unsubscribe();
+    };
   }, []);
 
   const logout = () => signOut(auth);
 
-  // Variable mágica que sabrá si el usuario activo es admin o plebeyo
-  const isAdmin = user ? ADMIN_EMAILS.includes(user.email) : false;
+  const isAdmin = !!user && adminUid === user.uid;
 
   return (
     <AuthContext.Provider value={{ user, isAdmin, logout, loading }}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 };
-
-export const useAuth = () => useContext(AuthContext);

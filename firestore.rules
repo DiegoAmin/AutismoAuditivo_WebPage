@@ -1,0 +1,383 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function admin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
+    }
+
+    function validAppearance() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['atmosphere'])
+        && data.atmosphere in ['after-hours', 'midnight-honey', 'damson-haze'];
+    }
+
+    function limitedText(value, maximum) {
+      return value is string && value.size() <= maximum;
+    }
+
+    function validMbid(id) {
+      return id is string && id.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
+    }
+
+    function validCatalogItem(item) {
+      return item is map && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist'])
+        && item.provider == 'musicbrainz' && item.kind in ['album', 'track', 'artist']
+        && validMbid(item.id) && limitedText(item.name, 500) && item.name.size() > 0
+        && limitedText(item.get('artist', ''), 500);
+    }
+
+    function validHistoricalItem(item) {
+      return item is map && item.keys().hasOnly(['provider', 'kind'])
+        && item.provider == 'historical' && item.kind in ['album', 'track', 'artist'];
+    }
+
+    function validStoredAlbum(data) {
+      return data.album == null
+        || (validCatalogItem(data.album) && data.title == '' && data.artist == '');
+    }
+
+    function catalogArtist(data) {
+      let id = data.get('musicBrainzId', null);
+      return (id == null || validMbid(id)) && data.get('spotifyUrl', '') in ['', null]
+        && data.get('spotifyImage', null) == null;
+    }
+
+    function validLibrary(data) {
+      return data.keys().hasOnly(['item', 'status', 'favorite', 'rating', 'note', 'createdAt', 'updatedAt'])
+        && data.item is map && data.status in ['pending', 'listened', 'wishlist']
+        && data.favorite is bool
+        && (data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 5))
+        && limitedText(data.note, 2000) && data.updatedAt == request.time;
+    }
+
+    function validPersonalAlbum(data) {
+      return (data.album == null || (data.album is map && data.album.kind == 'album'))
+        && limitedText(data.title, 500) && (data.album != null || data.title.size() > 0)
+        && limitedText(data.artist, 500) && limitedText(data.note, 2000) && data.updatedAt == request.time;
+    }
+
+    function validDiary(data) {
+      return data.keys().hasOnly(['album', 'title', 'artist', 'note', 'listenedOn', 'createdAt', 'updatedAt'])
+        && validPersonalAlbum(data)
+        && data.listenedOn is string && data.listenedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validPhysical(data) {
+      return data.keys().hasOnly(['album', 'title', 'artist', 'note', 'status', 'format', 'edition',
+        'condition', 'createdAt', 'updatedAt'])
+        && validPersonalAlbum(data) && data.status in ['owned', 'wanted']
+        && limitedText(data.format, 80) && limitedText(data.edition, 160) && limitedText(data.condition, 80);
+    }
+
+    function validRecommendationCatalog(data) {
+      let identity = data.catalogIdentity;
+      return identity is map && identity.keys().hasOnly(['provider', 'id'])
+        && identity.provider == 'musicbrainz' && validMbid(identity.id)
+        && limitedText(data.itemName, 500) && data.itemName.size() > 0
+        && limitedText(data.artistName, 500) && data.imageUrl == '' && data.spotifyUrl == '';
+    }
+
+    function validReservation(data) {
+      return data.keys().hasOnly(['reservedAt']) && data.reservedAt == request.time;
+    }
+
+    function validProgress() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['artistName', 'displayName', 'status', 'updatedAt'])
+        && data.artistName is string && data.artistName.size() > 0
+        && data.displayName is string
+        && data.status in ['por_escuchar', 'escuchando', 'terminado']
+        && data.updatedAt is timestamp;
+    }
+
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function currentSelection() {
+      return get(/databases/$(database)/documents/globals/general).data;
+    }
+
+    function validSession(session) {
+      return session.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'startedAt'])
+        && session.name is string && session.name.size() > 0 && session.name.size() <= 200
+        && session.category in ['actuales', 'ogs']
+        && session.artistId is string
+        && catalogArtist(session)
+        && session.startedAt == request.time;
+    }
+
+    function pairedSelection() {
+      let data = request.resource.data;
+      let id = data.sessionId;
+      let session = getAfter(/databases/$(database)/documents/weeklySessions/$(id)).data;
+      return !exists(/databases/$(database)/documents/weeklySessions/$(id))
+        && session.startedAt == request.time
+        && data.updatedAt == session.startedAt
+        && data.name == session.name && data.category == session.category
+        && data.artistId == session.artistId
+        && catalogArtist(data) && data.get('musicBrainzId', null) == session.get('musicBrainzId', null);
+    }
+
+    function preservesPreviousSelection() {
+      let before = resource.data;
+      let archived = request.resource.data.get('legacySelection', null);
+      return before.get('sessionId', null) == null && before.get('name', '') != '' && before.get('legacySelection', null) == null
+        ? archived == {
+          'name': before.name,
+          'category': before.get('category', null),
+          'spotifyUrl': null,
+          'spotifyImage': null,
+          'updatedAt': before.get('updatedAt', null)
+        }
+        : archived == before.get('legacySelection', null);
+    }
+
+    function validLegacySelection(data) {
+      return !('sessionId' in data)
+        && limitedText(data.name, 200) && data.name.size() > 0
+        && data.category in ['actuales', 'ogs']
+        && catalogArtist(data) && data.updatedAt is timestamp;
+    }
+
+    function validReview(data) {
+      return data.artistName is string && data.artistName.size() > 0
+        && data.userName is string
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 5000
+        && data.favoriteTracks is list && data.favoriteTracks.size() <= 3
+        && (data.favoriteAlbum == null || data.favoriteAlbum is map)
+        && data.updatedAt == request.time;
+    }
+
+    function allowedSelection(item, kind, previous) {
+      return item in previous || validTypedSelection(item, kind);
+    }
+
+    function validTypedSelection(item, kind) {
+      return item.provider == 'musicbrainz' && item.kind == kind
+        && item.id.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$')
+        && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist'])
+        && item.name.size() <= 500 && item.name is string;
+    }
+
+    function allowedSelections(items, kind, previous) {
+      let added = previous is list ? items.removeAll(previous) : items;
+      let count = added.size();
+      return items is list && items.size() <= 5
+        && (count < 1 || validTypedSelection(added[0], kind))
+        && (count < 2 || validTypedSelection(added[1], kind))
+        && (count < 3 || validTypedSelection(added[2], kind))
+        && (count < 4 || validTypedSelection(added[3], kind))
+        && (count < 5 || validTypedSelection(added[4], kind));
+    }
+
+    function reviewSelections(data, before) {
+      return allowedSelections(data.favoriteTracks, 'track', before.get('favoriteTracks', []))
+        && (data.favoriteAlbum == null || allowedSelection(data.favoriteAlbum, 'album', [before.get('favoriteAlbum', null)]));
+    }
+
+    function profileSelections(data, before) {
+      let showcase = data.get('showcaseTrack', null);
+      let tracks = data.get('topTracks', []);
+      let albums = data.get('topAlbums', []);
+      return (showcase == null || allowedSelection(showcase, 'track', [before.get('showcaseTrack', null)]))
+        && allowedSelections(tracks, 'track', before.get('topTracks', []))
+        && allowedSelections(albums, 'album', before.get('topAlbums', []));
+    }
+
+    function currentReview(data) {
+      let current = currentSelection();
+      return data.artistName == current.name
+        && data.get('sessionId', null) == current.get('sessionId', null);
+    }
+
+    function validReaction(emoji) {
+      let before = resource.data.get('reactions', {});
+      let after = request.resource.data.reactions;
+      let previous = before.get(emoji, []);
+      let next = after.get(emoji, []);
+      let uid = request.auth.uid;
+      return emoji is string && emoji.size() > 0 && emoji.size() <= 32
+        && before.diff(after).affectedKeys().hasOnly([emoji])
+        && (next == previous || next == previous.removeAll([uid])
+          || (!(uid in previous) && next == previous.concat([uid])));
+    }
+
+    function reactionUpdate() {
+      let action = request.resource.data.lastInteraction;
+      return signedIn() && changesOnly(['reactions', 'lastInteraction'])
+        && action.keys().hasOnly(['emoji']) && validReaction(action.emoji);
+    }
+
+    function validReply(reply) {
+      return reply.keys().hasOnly(['id', 'userId', 'userName', 'text', 'createdAt'])
+        && reply.id is string && reply.id.size() > 0
+        && reply.userId == request.auth.uid && reply.userName is string
+        && reply.text is string && reply.text.size() > 0 && reply.text.size() <= 2000
+        && reply.createdAt is string;
+    }
+
+    function appendsReply(before, after) {
+      let index = before.size();
+      return after.size() == index + 1 && validReply(after[index]) && after == before.concat([after[index]]);
+    }
+
+    function removesReply(before, after) {
+      let removed = before.removeAll(after);
+      return removed.size() > 0 && (owns(removed[0].userId) || admin()) && after == before.removeAll([removed[0]]);
+    }
+
+    function replyUpdate() {
+      let action = request.resource.data.lastInteraction;
+      let before = resource.data.get('comments', []);
+      let after = request.resource.data.comments;
+      return signedIn() && changesOnly(['comments', 'lastInteraction'])
+        && action.keys().hasOnly(['reply'])
+        && (action.reply == 'add' && appendsReply(before, after)
+          || action.reply == 'remove' && (after == before || removesReply(before, after)));
+    }
+
+    match /catalogControl/musicbrainz {
+      allow create: if signedIn() && validReservation(request.resource.data);
+      allow update: if signedIn() && validReservation(request.resource.data)
+        && request.time >= resource.data.reservedAt + duration.value(3, 's');
+    }
+
+    match /users/{uid}/preferences/appearance {
+      allow get: if owns(uid);
+      allow create, update: if owns(uid) && validAppearance();
+    }
+
+    match /users/{uid}/private/contact {
+      allow get: if owns(uid);
+    }
+
+    match /users/{uid}/library/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validLibrary(request.resource.data)
+        && validCatalogItem(request.resource.data.item)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validLibrary(request.resource.data)
+        && changesOnly(['status', 'favorite', 'rating', 'note', 'updatedAt']);
+    }
+
+    match /users/{uid}/listeningDiary/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validDiary(request.resource.data)
+        && validStoredAlbum(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validDiary(request.resource.data)
+        && (validStoredAlbum(request.resource.data) || changesOnly(['note', 'listenedOn', 'updatedAt']))
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /users/{uid}/physicalCollection/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validPhysical(request.resource.data)
+        && validStoredAlbum(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validPhysical(request.resource.data)
+        && (validStoredAlbum(request.resource.data) || changesOnly(['note', 'condition', 'status', 'updatedAt'])
+          || (validHistoricalItem(resource.data.album) && changesOnly(['format', 'edition', 'condition', 'status', 'note', 'updatedAt'])))
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /progress/{uid} {
+      allow read: if signedIn();
+      allow create, update: if owns(uid) && validProgress();
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if owns(uid) && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'photoURL', 'showcaseTrack', 'topTracks', 'topAlbums', 'updatedAt'])
+        && profileSelections(request.resource.data, {});
+      allow update: if owns(uid) && request.resource.data.uid == uid
+        && changesOnly(['uid', 'username', 'photoURL', 'showcaseTrack', 'topTracks', 'topAlbums', 'updatedAt'])
+        && profileSelections(request.resource.data, resource.data);
+    }
+
+    match /artists/{id} {
+      allow create: if signedIn()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+        && request.resource.data.keys().hasOnly(['name', 'category', 'status', 'addedBy', 'spotifyUrl', 'spotifyImage', 'musicBrainzId'])
+        && catalogArtist(request.resource.data)
+        && request.resource.data.category in ['actuales', 'ogs']
+        && (request.resource.data.status == 'suggestion'
+          || (admin() && request.resource.data.status in ['official', 'history']));
+      allow update: if admin() && changesOnly(['status']) && request.resource.data.status == 'official';
+      allow delete: if admin();
+    }
+
+    match /globals/general {
+      allow create: if admin()
+        && request.resource.data.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'sessionId', 'updatedAt'])
+        && (validLegacySelection(request.resource.data) || pairedSelection());
+      allow update: if admin()
+        && changesOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'musicBrainzId', 'sessionId', 'updatedAt', 'legacySelection'])
+        && (validLegacySelection(request.resource.data) || (preservesPreviousSelection() && pairedSelection()));
+    }
+
+    match /weeklySessions/{id} {
+      allow read: if signedIn();
+      allow create: if admin() && validSession(request.resource.data)
+        && getAfter(/databases/$(database)/documents/globals/general).data.get('sessionId', null) == id;
+
+      match /progress/{uid} {
+        allow read: if signedIn();
+        allow create, update: if owns(uid) && validProgress()
+          && currentSelection().sessionId == id && request.resource.data.artistName == currentSelection().name;
+      }
+    }
+
+    match /reviews/{id} {
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.keys().hasOnly(['userId', 'userName', 'artistName', 'sessionId', 'rating',
+          'comment', 'favoriteTracks', 'favoriteAlbum', 'comments', 'reactions', 'updatedAt'])
+        && request.resource.data.comments == [] && request.resource.data.reactions == {}
+        && validReview(request.resource.data) && currentReview(request.resource.data)
+        && reviewSelections(request.resource.data, {})
+        && (!('sessionId' in request.resource.data) || id == request.resource.data.sessionId + ':' + request.auth.uid);
+      allow update: if (
+          owns(resource.data.userId)
+          && changesOnly(['userName', 'rating', 'comment', 'favoriteTracks', 'favoriteAlbum', 'updatedAt'])
+          && validReview(request.resource.data) && currentReview(request.resource.data)
+          && reviewSelections(request.resource.data, resource.data)
+        ) || reactionUpdate() || replyUpdate();
+      allow delete: if owns(resource.data.userId) || admin();
+    }
+
+    match /recommendations/{id} {
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.keys().hasOnly(['userId', 'userName', 'type', 'itemName', 'artistName',
+          'imageUrl', 'spotifyUrl', 'pitch', 'tag', 'reactions', 'createdAt', 'catalogIdentity'])
+        && validRecommendationCatalog(request.resource.data)
+        && request.resource.data.type in ['album', 'track']
+        && request.resource.data.pitch is string && request.resource.data.pitch.size() > 0
+        && request.resource.data.pitch.size() <= 220
+        && request.resource.data.reactions == {} && request.resource.data.createdAt == request.time;
+      allow update: if reactionUpdate() || (
+        owns(resource.data.userId) && resource.data.catalogIdentity.provider == 'historical'
+        && changesOnly(['catalogIdentity', 'itemName', 'artistName', 'imageUrl', 'spotifyUrl'])
+        && validRecommendationCatalog(request.resource.data)
+      );
+      allow delete: if owns(resource.data.userId) || admin();
+    }
+
+    match /{collection}/{id} {
+      allow read: if signedIn()
+        && collection in ['artists', 'globals', 'reviews', 'recommendations'];
+    }
+  }
+}
