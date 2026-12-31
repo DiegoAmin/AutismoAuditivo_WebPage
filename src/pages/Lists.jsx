@@ -3,6 +3,7 @@ import { collection, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firesto
 import { db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
@@ -13,7 +14,7 @@ export const Lists = () => {
   const [newStatus, setNewStatus] = useState(isAdmin ? "official" : "suggestion");
 
   const [searchQuery, setSearchQuery] = useState("");
-  const searchResults = useCatalogResults("artist", searchQuery);
+  const { items: searchResults, status: searchStatus } = useCatalogResults("artist", searchQuery);
   const [selectedArtist, setSelectedArtist] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -190,6 +191,7 @@ export const Lists = () => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{ width: "100%", padding: "0.65rem 1rem" }}
                   />
+                  <CatalogFeedback status={searchStatus} />
                   <AnimatePresence>
                     {searchResults.length > 0 && (
                       <Motion.div

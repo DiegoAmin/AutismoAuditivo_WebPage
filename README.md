@@ -14,6 +14,12 @@ Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Audi
 - Las respuestas y reacciones de Foro, y las reacciones de Bangers, se actualizan desde la versión vigente de la publicación. Editar una reseña conserva sus interacciones.
 - El catálogo identifica cada resultado por proveedor y tipo, con ID de origen cuando está disponible. Spotify es el adaptador activo. `/api/spotify` conserva sus parámetros y formatos de respuesta.
 
+## Cambios de Personal
+
+- Desde Explorar o Bangers puedes guardar canciones y álbumes en Biblioteca. Edita el estado, la calificación, la nota privada o la marca de favorito. Wishlist reúne la música y los ejemplares que quieres conseguir.
+- El Diario musical registra escuchas con una fecha explícita. La Colección física admite ejemplares manuales o vinculados a un álbum guardado, con formato, edición, condición y nota opcionales.
+- El botón **Exportar JSON** descarga música guardada, diario y colección, incluidas las entradas de Wishlist y Favoritos. Las búsquedas distinguen los fallos de Spotify de una búsqueda completada sin coincidencias.
+
 ## Desarrollo local
 
 Instala las dependencias con `npm ci`. Con Firebase CLI y Java disponibles, inicia los emuladores con el proyecto de demostración.
@@ -22,7 +28,7 @@ Instala las dependencias con `npm ci`. Con Firebase CLI y Java disponibles, inic
 firebase emulators:start --only auth,firestore --project demo-musique --config firebase.emulator.json
 ```
 
-En otra terminal, ejecuta `npm run dev`. El botón de acceso abre el proveedor Google simulado por Auth Emulator. Usa cuentas y datos ficticios. Para poblar la comunidad, puedes importar tus propios datos de prueba con `--import`. Las reglas del emulador permiten leer esos datos como miembro y escribir el progreso y la atmósfera del propietario. Las demás escrituras comunitarias quedan reservadas para las pruebas de la siguiente fase.
+En otra terminal, ejecuta `npm run dev`. El botón de acceso abre el proveedor Google simulado por Auth Emulator. Usa cuentas y datos ficticios. Puedes importar datos de prueba con `--import`. Las reglas del emulador limitan las escrituras comunitarias según la autoría o el rol y reservan los datos personales al UID propietario.
 
 El frontend local y los builds de preview apuntan a los emuladores en `127.0.0.1`. La búsqueda necesita una respuesta simulada o un entorno de desarrollo de Spotify aislado con la función Vercel disponible en la misma URL. Vite por sí solo sirve el frontend.
 
@@ -46,5 +52,11 @@ La atmósfera se guarda por UID en el dispositivo. En emuladores también se sin
 Las nuevas sesiones se habilitan automáticamente en emuladores. En producción, `VITE_COMMUNITY_SESSIONS=true` requiere revisar y compatibilizar las reglas de acceso reales, preparar la recuperación y asignar el *custom claim* `admin: true` a los administradores mediante un entorno autorizado. Las reglas de prueba usan ese claim y datos sintéticos. La sesión y `globals/general` se escriben juntas. Al registrar la primera sesión se conserva la selección anterior con semana desconocida. Las sesiones nuevas guardan el progreso por UID en `weeklySessions/{id}/progress` y las reseñas mantienen su colección con un `sessionId`. Los documentos anteriores conservan sus identificadores.
 
 La prueba enfocada se ejecuta con `node --test tests/community.test.mjs` (Node 22.18 o posterior) contra una instancia desechable del emulador de Firestore. Usa el proyecto `demo-musique-community-test`, el puerto `8180` y `firestore.emulator.rules`.
+
+Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producción, verifica primero las reglas reales para `users/{uid}/library`, `listeningDiary` y `physicalCollection`, el campo opcional `catalogIdentity` de Bangers y las condiciones de almacenamiento de metadatos del proveedor. Los tops y el himno del perfil conservan su almacenamiento actual.
+
+La biblioteca deduplica por proveedor, tipo e ID. Para Bangers anteriores recupera el ID de un enlace de Spotify cuando se puede verificar; si falta, usa el título y el artista normalizados dentro del proveedor y tipo, sin fusionar esa entrada con una edición identificada solo porque coincide el nombre. Las entradas del diario representan escuchas distintas y pueden compartir álbum y fecha.
+
+Para validar Personal, inicia un emulador de Firestore desechable con `firestore.emulator.rules`, el proyecto `demo-musique-personal-test` y el puerto `8280`. Ejecuta `node --test tests/personal.test.mjs` con Node 22.18 o posterior.
 
 Consulta [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) y [ROADMAP.md](ROADMAP.md) para el alcance de producto y los pasos de la siguiente fase.

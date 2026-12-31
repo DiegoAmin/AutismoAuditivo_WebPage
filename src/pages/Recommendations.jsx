@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
-import { communitySessionsEnabled, db } from "../firebase/config.js";
+import { communitySessionsEnabled, db, personalEnabled } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
+import SaveMusicButton from "../personal/SaveMusicButton.jsx";
+import { musicFromBanger } from "../personal/store";
 import { setReaction } from "../community/interactions";
 import EmojiPicker from "emoji-picker-react";
 import { Link } from "react-router-dom";
@@ -24,7 +27,7 @@ export const Recommendations = () => {
 
   const [recType, setRecType] = useState("album");
   const [searchQuery, setSearchQuery] = useState("");
-  const searchResults = useCatalogResults(recType, searchQuery);
+  const { items: searchResults, status: searchStatus } = useCatalogResults(recType, searchQuery);
   const [selectedItem, setSelectedItem] = useState(null);
   const [pitch, setPitch] = useState("");
   const [selectedTag, setSelectedTag] = useState(VIBE_TAGS[0].id);
@@ -65,6 +68,12 @@ export const Recommendations = () => {
         artistName: selectedItem.artist || "Desconocido",
         imageUrl: selectedItem.image || "",
         spotifyUrl: selectedItem.url || "",
+        ...(personalEnabled && {
+          catalogIdentity: {
+            provider: selectedItem.provider,
+            ...(selectedItem.id && { id: selectedItem.id }),
+          },
+        }),
         pitch: pitch.trim().slice(0, 220),
         tag: selectedTag,
         userId: user.uid,
@@ -153,7 +162,8 @@ export const Recommendations = () => {
                 </Motion.div>
               ) : (
                 <Motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "relative" }}>
-                  <input type="text" className="input-field" placeholder={recType === "album" ? "Busca el álbum en Spotify..." : "Busca la canción en Spotify..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%" }} />
+                  <input type="text" className="input-field" maxLength={250} placeholder={recType === "album" ? "Busca el álbum en Spotify..." : "Busca la canción en Spotify..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%" }} />
+                  <CatalogFeedback status={searchStatus} />
                   {searchResults.length > 0 && (
                     <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {searchResults.map((item, idx) => (
@@ -267,6 +277,8 @@ export const Recommendations = () => {
                       <h3 style={{ fontSize: "0.95rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "0.15rem" }} title={rec.itemName}>{rec.itemName}</h3>
                       <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: 0 }}>{rec.artistName}</p>
                     </div>
+
+                    <SaveMusicButton item={musicFromBanger(rec)} />
 
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: "0.5rem", borderTop: "1px solid var(--border)" }}>
                       <Link to={`/user/${rec.userId}`} style={{ display: "flex", alignItems: "center", gap: "0.45rem", textDecoration: "none", color: "inherit" }}>

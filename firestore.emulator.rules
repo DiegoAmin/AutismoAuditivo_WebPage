@@ -21,6 +21,53 @@ service cloud.firestore {
         && data.atmosphere in ['after-hours', 'midnight-honey', 'damson-haze'];
     }
 
+    function limitedText(value, maximum) {
+      return value is string && value.size() <= maximum;
+    }
+
+    function validMusic(item) {
+      return item is map && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist', 'image', 'url'])
+        && item.kind in ['album', 'track']
+        && limitedText(item.provider, 64) && item.provider.size() > 0
+        && limitedText(item.name, 500) && item.name.size() > 0
+        && limitedText(item.get('id', ''), 500)
+        && limitedText(item.get('artist', ''), 500)
+        && limitedText(item.get('image', ''), 2048) && limitedText(item.get('url', ''), 2048);
+    }
+
+    function validLibrary(data) {
+      return data.keys().hasOnly(['item', 'status', 'favorite', 'rating', 'note', 'createdAt', 'updatedAt'])
+        && validMusic(data.item) && data.status in ['pending', 'listened', 'wishlist']
+        && data.favorite is bool
+        && (data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 5))
+        && limitedText(data.note, 2000) && data.updatedAt == request.time;
+    }
+
+    function validPersonalAlbum(data) {
+      return (data.album == null || (validMusic(data.album) && data.album.kind == 'album'))
+        && limitedText(data.title, 500) && data.title.size() > 0
+        && limitedText(data.artist, 500) && limitedText(data.note, 2000) && data.updatedAt == request.time;
+    }
+
+    function validDiary(data) {
+      return data.keys().hasOnly(['album', 'title', 'artist', 'note', 'listenedOn', 'createdAt', 'updatedAt'])
+        && validPersonalAlbum(data)
+        && data.listenedOn is string && data.listenedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validPhysical(data) {
+      return data.keys().hasOnly(['album', 'title', 'artist', 'note', 'status', 'format', 'edition',
+        'condition', 'createdAt', 'updatedAt'])
+        && validPersonalAlbum(data) && data.status in ['owned', 'wanted']
+        && limitedText(data.format, 80) && limitedText(data.edition, 160) && limitedText(data.condition, 80);
+    }
+
+    function validRecommendationIdentity(identity) {
+      return identity is map && identity.keys().hasOnly(['provider', 'id'])
+        && limitedText(identity.provider, 64) && identity.provider.size() > 0
+        && limitedText(identity.get('id', ''), 500);
+    }
+
     function validProgress() {
       let data = request.resource.data;
       return data.keys().hasOnly(['artistName', 'displayName', 'status', 'updatedAt'])
@@ -141,6 +188,30 @@ service cloud.firestore {
       allow create, update: if owns(uid) && validAppearance();
     }
 
+    match /users/{uid}/library/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validLibrary(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validLibrary(request.resource.data)
+        && changesOnly(['status', 'favorite', 'rating', 'note', 'updatedAt']);
+    }
+
+    match /users/{uid}/listeningDiary/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validDiary(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validDiary(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /users/{uid}/physicalCollection/{id} {
+      allow read, delete: if owns(uid);
+      allow create: if owns(uid) && validPhysical(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validPhysical(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
     match /progress/{uid} {
       allow read: if signedIn();
       allow create, update: if owns(uid) && validProgress();
@@ -200,7 +271,9 @@ service cloud.firestore {
     match /recommendations/{id} {
       allow create: if owns(request.resource.data.userId)
         && request.resource.data.keys().hasOnly(['userId', 'userName', 'type', 'itemName', 'artistName',
-          'imageUrl', 'spotifyUrl', 'pitch', 'tag', 'reactions', 'createdAt'])
+          'imageUrl', 'spotifyUrl', 'pitch', 'tag', 'reactions', 'createdAt', 'catalogIdentity'])
+        && (!('catalogIdentity' in request.resource.data)
+          || validRecommendationIdentity(request.resource.data.catalogIdentity))
         && request.resource.data.type in ['album', 'track']
         && request.resource.data.itemName is string && request.resource.data.artistName is string
         && request.resource.data.pitch is string && request.resource.data.pitch.size() > 0

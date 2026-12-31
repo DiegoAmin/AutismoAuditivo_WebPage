@@ -3,6 +3,7 @@ import { doc, onSnapshot, collection, deleteDoc, query, where } from "firebase/f
 import { communitySessionsEnabled, db } from "../firebase/config.js";
 import { addReply, removeReply, saveReview, setReaction } from "../community/interactions";
 import { useCatalogResults } from "../catalog/useCatalogResults";
+import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import { useAuth } from "../context/useAuth.js";
 import EmojiPicker from "emoji-picker-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -42,11 +43,11 @@ export const Reviews = () => {
 
   const [favoriteTracks, setFavoriteTracks] = useState([]);
   const [trackQuery, setTrackQuery] = useState("");
-  const trackResults = useCatalogResults("track", trackQuery);
+  const { items: trackResults, status: trackStatus } = useCatalogResults("track", trackQuery);
 
   const [favoriteAlbum, setFavoriteAlbum] = useState(null);
   const [albumQuery, setAlbumQuery] = useState("");
-  const albumResults = useCatalogResults("album", albumQuery);
+  const { items: albumResults, status: albumStatus } = useCatalogResults("album", albumQuery);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -271,7 +272,8 @@ export const Reviews = () => {
               <div style={{ marginBottom: "1.25rem", borderTop: "1px solid var(--border)", paddingTop: "1.25rem" }}>
                 <h3 style={{ fontSize: "0.95rem", fontWeight: 600, marginBottom: "0.4rem" }}>Tus 3 canciones favoritas</h3>
                 <div style={{ position: "relative", marginBottom: "0.75rem" }}>
-                  <input type="text" className="input-field" placeholder="Busca una canción en Spotify..." value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)} style={{ width: "100%" }} />
+                  <input type="text" className="input-field" maxLength={250} placeholder="Busca una canción en Spotify..." value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)} style={{ width: "100%" }} />
+                  <CatalogFeedback status={trackStatus} />
                   <AnimatePresence>
                     {trackResults.length > 0 && (
                       <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
@@ -313,7 +315,8 @@ export const Reviews = () => {
                   </Motion.div>
                 ) : (
                   <div style={{ position: "relative" }}>
-                    <input type="text" className="input-field" placeholder="Busca un álbum en Spotify..." value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} style={{ width: "100%" }} />
+                    <input type="text" className="input-field" maxLength={250} placeholder="Busca un álbum en Spotify..." value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} style={{ width: "100%" }} />
+                    <CatalogFeedback status={albumStatus} />
                     <AnimatePresence>
                       {albumResults.length > 0 && (
                         <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
