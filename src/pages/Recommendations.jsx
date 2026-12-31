@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
-import { communitySessionsEnabled, db, personalEnabled } from "../firebase/config.js";
+import { db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
 import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
 import SaveMusicButton from "../personal/SaveMusicButton.jsx";
 import { musicFromBanger } from "../personal/store";
+import { displayMusic, spotifyReference } from "../catalog/reference.ts";
+import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { setReaction } from "../community/interactions";
 import EmojiPicker from "emoji-picker-react";
 import { Link } from "react-router-dom";
@@ -23,6 +26,7 @@ const VIBE_TAGS = [
 export const Recommendations = () => {
   const { user, isAdmin } = useAuth();
   const [recommendations, setRecommendations] = useState([]);
+  const metadata = useSpotifyMetadata(recommendations.map(musicFromBanger));
   const [usersData, setUsersData] = useState({});
 
   const [recType, setRecType] = useState("album");
@@ -62,18 +66,15 @@ export const Recommendations = () => {
     setActionError("");
     setIsSubmitting(true);
     try {
+      const reference = spotifyReference(selectedItem, recType);
+      if (!reference) throw new Error("El resultado no tiene un identificador válido.");
       await addDoc(collection(db, "recommendations"), {
         type: recType,
-        itemName: selectedItem.name,
-        artistName: selectedItem.artist || "Desconocido",
-        imageUrl: selectedItem.image || "",
-        spotifyUrl: selectedItem.url || "",
-        ...(personalEnabled && {
-          catalogIdentity: {
-            provider: selectedItem.provider,
-            ...(selectedItem.id && { id: selectedItem.id }),
-          },
-        }),
+        itemName: "",
+        artistName: "",
+        imageUrl: "",
+        spotifyUrl: "",
+        catalogIdentity: { provider: reference.provider, id: reference.id },
         pitch: pitch.trim().slice(0, 220),
         tag: selectedTag,
         userId: user.uid,
@@ -84,7 +85,7 @@ export const Recommendations = () => {
       setSelectedItem(null);
       setSearchQuery("");
       setPitch("");
-    } catch { setActionError("No se pudo publicar la recomendaci?n."); }
+    } catch { setActionError("No se pudo publicar la recomendación."); }
     finally { setIsSubmitting(false); }
   };
 
@@ -92,14 +93,14 @@ export const Recommendations = () => {
     if (!window.confirm("¿Quitar esta joyita del muro?")) return;
     setActionError("");
     try { await deleteDoc(doc(db, "recommendations", id)); }
-    catch { setActionError("No se pudo eliminar la recomendaci?n."); }
+    catch { setActionError("No se pudo eliminar la recomendación."); }
   };
 
   const handleReaction = async (recId, { emoji }, reactions) => {
     if (!user) return;
     setActionError("");
     try {
-      await setReaction(db, "recommendations", recId, emoji, user.uid, !reactions[emoji]?.includes(user.uid), communitySessionsEnabled);
+      await setReaction(db, "recommendations", recId, emoji, user.uid, !reactions[emoji]?.includes(user.uid));
       setEmojiPickerRecId(null);
     } catch { setActionError("No se pudo actualizar la reacci?n."); }
   };
@@ -151,11 +152,11 @@ export const Recommendations = () => {
               {selectedItem ? (
                 <Motion.div key="selected" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-elevated)", border: "1px solid var(--accent-green)", padding: "0.75rem 1rem", borderRadius: "10px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-                    {selectedItem.image && <img src={selectedItem.image} alt="" style={{ width: "48px", height: "48px", borderRadius: "6px", objectFit: "cover" }} />}
+                    {selectedItem.image && <img src={selectedItem.image} alt="" style={{ width: "48px", height: "48px", borderRadius: "6px", objectFit: "contain" }} />}
                     <div>
                       <span style={{ fontSize: "0.7rem", textTransform: "uppercase", color: "var(--accent-green)", fontWeight: 700, display: "block" }}>{recType === "album" ? "💿 Álbum" : "🎵 Canción"}</span>
                       <strong style={{ fontSize: "0.95rem" }}>{selectedItem.name}</strong>
-                      <span style={{ color: "var(--text-muted)", fontSize: "0.85rem", display: "block" }}>{selectedItem.artist}</span>
+                      <span style={{ color: "var(--text-muted)", fontSize: "0.85rem", display: "block" }}>{selectedItem.artist}</span><SpotifyLink url={selectedItem.url} />
                     </div>
                   </div>
                   <button type="button" onClick={() => setSelectedItem(null)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontWeight: 600, fontSize: "0.85rem" }}>Cambiar</button>
@@ -168,8 +169,8 @@ export const Recommendations = () => {
                     <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {searchResults.map((item, idx) => (
                         <div key={idx} onClick={() => { setSelectedItem(item); setSearchQuery(""); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                          {item.image && <img src={item.image} alt="" style={{ width: "36px", height: "36px", borderRadius: "4px", objectFit: "cover" }} />}
-                          <div style={{ fontSize: "0.85rem" }}><strong>{item.name}</strong> <span style={{ color: "var(--text-muted)" }}>— {item.artist}</span></div>
+                          {item.image && <img src={item.image} alt="" style={{ width: "36px", height: "36px", borderRadius: "4px", objectFit: "contain" }} />}
+                          <div style={{ fontSize: "0.85rem" }}><strong>{item.name}</strong> <span style={{ color: "var(--text-muted)" }}>— {item.artist}</span><SpotifyLink url={item.url} /></div>
                         </div>
                       ))}
                     </Motion.div>
@@ -233,6 +234,7 @@ export const Recommendations = () => {
               const authorPhoto = authorProfile?.photoURL || null;
               const isHovered = hoveredCardId === rec.id;
               const reactions = rec.reactions || {};
+              const music = displayMusic(musicFromBanger(rec), metadata);
               const isPickingEmoji = emojiPickerRecId === rec.id;
 
               return (
@@ -246,8 +248,8 @@ export const Recommendations = () => {
                   onMouseLeave={() => setHoveredCardId(null)}
                 >
                   <div style={{ position: "relative", width: "100%", aspectRatio: "1 / 1", overflow: "hidden", borderTopLeftRadius: "13px", borderTopRightRadius: "13px", backgroundColor: "#111" }}>
-                    {rec.imageUrl ? (
-                      <img src={rec.imageUrl} alt={rec.itemName} style={{ width: "100%", height: "100%", objectFit: "cover", transition: "transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)", transform: isHovered ? "scale(1.08)" : "scale(1)" }} />
+                    {rec.imageUrl && !music.url?.startsWith("https://open.spotify.com/") ? (
+                      <img src={rec.imageUrl} alt={rec.itemName} style={{ width: "100%", height: "100%", objectFit: "contain", transition: "transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)", transform: isHovered ? "scale(1.08)" : "scale(1)" }} />
                     ) : <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "3rem" }}>💿</div>}
 
                     <span style={{ position: "absolute", top: "10px", left: "10px", background: "rgba(9, 9, 11, 0.85)", backdropFilter: "blur(6px)", border: "1px solid rgba(255,255,255,0.12)", padding: "0.25rem 0.6rem", borderRadius: "999px", fontSize: "0.72rem", fontWeight: 700, color: "#fff", zIndex: 2 }}>
@@ -274,8 +276,9 @@ export const Recommendations = () => {
 
                   <div style={{ padding: "0.85rem 1rem", display: "flex", flexDirection: "column", gap: "0.6rem", flex: 1, justifyContent: "space-between" }}>
                     <div>
-                      <h3 style={{ fontSize: "0.95rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "0.15rem" }} title={rec.itemName}>{rec.itemName}</h3>
-                      <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: 0 }}>{rec.artistName}</p>
+                      <h3 style={{ fontSize: "0.95rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "0.15rem" }} title={music.name}>{music.name}</h3>
+                      <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: 0 }}>{music.artist}</p>
+                      <SpotifyLink url={music.url} />
                     </div>
 
                     <SaveMusicButton item={musicFromBanger(rec)} />

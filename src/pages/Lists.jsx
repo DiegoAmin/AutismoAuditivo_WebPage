@@ -4,6 +4,8 @@ import { db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
 import { useCatalogResults } from "../catalog/useCatalogResults";
 import CatalogFeedback from "../catalog/CatalogFeedback.jsx";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
+import { spotifyReference, spotifyUrl } from "../catalog/reference.ts";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
@@ -37,7 +39,7 @@ export const Lists = () => {
 
   const handleAddArtist = async (e) => {
     e.preventDefault();
-    const artistName = selectedArtist ? selectedArtist.name : searchQuery.trim();
+    const artistName = (selectedArtist?.listName ?? searchQuery).trim();
     if (!artistName || !user) return;
 
     const finalStatus = isAdmin ? newStatus : "suggestion";
@@ -49,13 +51,14 @@ export const Lists = () => {
 
     setIsSubmitting(true);
     try {
+      const reference = spotifyReference(selectedArtist);
       await addDoc(collection(db, "artists"), {
         name: artistName,
         category: activeTab,
         status: finalStatus,
         addedBy: user.displayName || user.uid,
-        spotifyImage: selectedArtist?.image || null,
-        spotifyUrl: selectedArtist?.url || null
+        spotifyImage: null,
+        spotifyUrl: reference ? spotifyUrl(reference) : null
       });
       setSelectedArtist(null);
       setSearchQuery("");
@@ -169,9 +172,13 @@ export const Lists = () => {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                     {selectedArtist.image && (
-                      <img src={selectedArtist.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "cover" }} />
+                      <img src={selectedArtist.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "contain" }} />
                     )}
-                    <strong style={{ fontSize: "0.9rem" }}>{selectedArtist.name}</strong>
+                    <label>Nombre en la lista
+                      <input className="input-field" value={selectedArtist.listName} maxLength={200} required
+                        onChange={event => setSelectedArtist({ ...selectedArtist, listName: event.target.value })} />
+                    </label>
+                    <SpotifyLink url={selectedArtist.url} />
                   </div>
                   <button
                     type="button"
@@ -217,7 +224,7 @@ export const Lists = () => {
                           <div
                             key={idx}
                             onClick={() => {
-                              setSelectedArtist(item);
+                              setSelectedArtist({ ...item, listName: searchQuery.trim() });
                               setSearchQuery("");
                             }}
                             style={{
@@ -232,9 +239,9 @@ export const Lists = () => {
                             onMouseOut={(e) => (e.currentTarget.style.background = "transparent")}
                           >
                             {item.image && (
-                              <img src={item.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "cover" }} />
+                              <img src={item.image} alt="" style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "contain" }} />
                             )}
-                            <strong style={{ fontSize: "0.85rem" }}>{item.name}</strong>
+                            <strong style={{ fontSize: "0.85rem" }}>{item.name}</strong><SpotifyLink url={item.url} />
                           </div>
                         ))}
                       </Motion.div>
@@ -330,7 +337,7 @@ export const Lists = () => {
                         <img
                           src={artist.spotifyImage}
                           alt=""
-                          style={{ width: "24px", height: "24px", borderRadius: "50%", objectFit: "cover" }}
+                          style={{ width: "24px", height: "24px", borderRadius: "50%", objectFit: "contain" }}
                           onError={(e) => {
                             e.target.style.display = "none";
                             if (e.target.nextSibling) e.target.nextSibling.style.display = "inline";

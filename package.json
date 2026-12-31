@@ -3,6 +3,10 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7",
+    "websocket-driver": "0.8.3"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

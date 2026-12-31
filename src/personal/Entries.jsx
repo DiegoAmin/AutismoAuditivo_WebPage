@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { db } from '../firebase/config.js';
+import SpotifyLink from '../catalog/SpotifyLink.jsx';
 import { removePersonalEntry, saveDiaryEntry, savePhysicalEntry, updateLibraryEntry } from './store';
 
 const libraryStatuses = {
@@ -53,6 +54,7 @@ function EntryTitle({ item, title, artist }) {
       <div>
         <h3>{title}</h3>
         {artist && <p className="muted">{artist}</p>}
+        <SpotifyLink url={item?.url} />
       </div>
     </div>
   );
@@ -112,7 +114,6 @@ export function LibraryEntry({ uid, entry }) {
           {entry.note && <p className="personal-note">{entry.note}</p>}
           <div className="personal-actions">
             <button className="btn" type="button" disabled={pending} onClick={() => setEditing(true)}>Editar</button>
-            {item.url?.startsWith('https://') && <a className="text-link" href={item.url} target="_blank" rel="noreferrer">Abrir en {item.provider === 'spotify' ? 'Spotify' : 'el catálogo'}</a>}
             <button className="btn personal-remove" type="button" disabled={pending} onClick={() => {
               if (window.confirm('¿Quitar esta entrada de tu biblioteca?')) {
                 void write(() => removePersonalEntry(db, uid, 'library', entry.id));

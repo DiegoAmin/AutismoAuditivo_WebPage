@@ -29,7 +29,7 @@ export async function publishWeeklySession(
         name: current.name,
         category: current.category ?? null,
         spotifyUrl: current.spotifyUrl ?? null,
-        spotifyImage: current.spotifyImage ?? null,
+        spotifyImage: null,
         updatedAt: current.updatedAt ?? null,
       }
       : null;

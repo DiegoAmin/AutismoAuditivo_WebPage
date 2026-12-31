@@ -5,6 +5,9 @@ import { useAuth } from '../context/useAuth.js';
 import { db, personalEnabled } from '../firebase/config.js';
 import { AlbumRecord, AlbumRecordForm, LibraryEntry } from '../personal/Entries.jsx';
 import { personalCollection } from '../personal/store';
+import { personalExport } from '../personal/export.js';
+import { displayMusic } from '../catalog/reference.ts';
+import { useSpotifyMetadata } from '../catalog/useSpotifyMetadata';
 import '../personal/library.css';
 
 const views = [
@@ -110,8 +113,16 @@ function PersonalLibrary({ uid }) {
   const library = usePersonalEntries(uid, 'library');
   const diary = usePersonalEntries(uid, 'listeningDiary');
   const physical = usePersonalEntries(uid, 'physicalCollection');
-  const albums = library.entries.filter(({ item }) => item.kind === 'album');
-  const shown = library.entries.filter(entry => {
+  const metadata = useSpotifyMetadata([...library.entries.map(entry => entry.item),
+    ...diary.entries.map(entry => entry.album), ...physical.entries.map(entry => entry.album)]);
+  const music = library.entries.map(entry => ({ ...entry, item: displayMusic(entry.item, metadata) }));
+  const resolvedRecord = entry => {
+    if (!entry.album) return entry;
+    const album = displayMusic(entry.album, metadata);
+    return { ...entry, album, title: album.name, artist: album.artist ?? '' };
+  };
+  const albums = music.filter(({ item }) => item.kind === 'album');
+  const shown = music.filter(entry => {
     if (view === 'favoritos') return entry.favorite;
     return view === 'wishlist' ? entry.status === 'wishlist' : entry.status !== 'wishlist';
   });
@@ -122,12 +133,7 @@ function PersonalLibrary({ uid }) {
   const missing = visibleSources.some(source => source.error);
 
   function exportData() {
-    const data = {
-      version: 1,
-      library: library.entries,
-      listeningDiary: diary.entries,
-      physicalCollection: physical.entries,
-    };
+    const data = personalExport(library.entries, diary.entries, physical.entries);
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -154,10 +160,10 @@ function PersonalLibrary({ uid }) {
       {missing && <p role="alert">No se pudieron cargar algunos registros.</p>}
       {visibleSources.some(source => !source.ready && !source.error) && <p role="status">Cargando…</p>}
       {library.ready && !['diario', 'coleccion'].includes(view) && <MusicSection key={`music-${view}`} uid={uid} entries={shown} view={view} />}
-      {diary.ready && view === 'diario' && <RecordSection key="diary" uid={uid} area="listeningDiary" entries={diary.entries} albums={albums} />}
+      {diary.ready && view === 'diario' && <RecordSection key="diary" uid={uid} area="listeningDiary" entries={diary.entries.map(resolvedRecord)} albums={albums} />}
       {physical.ready && ['coleccion', 'wishlist'].includes(view) && (
         <RecordSection key={`physical-${view}`} uid={uid} area="physicalCollection" albums={albums} wanted={view === 'wishlist'}
-          entries={physical.entries.filter(entry => entry.status === (view === 'wishlist' ? 'wanted' : 'owned'))} />
+          entries={physical.entries.filter(entry => entry.status === (view === 'wishlist' ? 'wanted' : 'owned')).map(resolvedRecord)} />
       )}
     </>
   );

@@ -72,10 +72,10 @@ test('sesiones, archivo e interacciones con dos miembros en Firestore Emulator',
   const alice = { uid: 'member', displayName: 'Cuenta de prueba' };
   const bob = { uid: 'second', displayName: 'Otra cuenta de prueba' };
   const actions = {
-    'reacción de la primera cuenta': setReaction(member, 'reviews', reviewId, '🎵', alice.uid, true, true),
-    'reacción de la segunda cuenta': setReaction(second, 'reviews', reviewId, '🎵', bob.uid, true, true),
-    'respuesta de la primera cuenta': addReply(member, reviewId, alice, 'Respuesta A', true),
-    'respuesta de la segunda cuenta': addReply(second, reviewId, bob, 'Respuesta B', true),
+    'reacción de la primera cuenta': setReaction(member, 'reviews', reviewId, '🎵', alice.uid, true),
+    'reacción de la segunda cuenta': setReaction(second, 'reviews', reviewId, '🎵', bob.uid, true),
+    'respuesta de la primera cuenta': addReply(member, reviewId, alice, 'Respuesta A'),
+    'respuesta de la segunda cuenta': addReply(second, reviewId, bob, 'Respuesta B'),
     'edición de la reseña': saveReview(member, { ...review, comment: 'Reseña editada' }, reviewId),
   };
   const results = await Promise.allSettled(Object.values(actions));
@@ -96,26 +96,26 @@ test('sesiones, archivo e interacciones con dos miembros en Firestore Emulator',
     reactions: { '🎵': [] }, lastInteraction: { emoji: '🎵' },
   }), deny);
   await Promise.all([
-    removeReply(member, reviewId, ownReply, alice.uid, false, true),
-    addReply(second, reviewId, bob, 'Respuesta C', true),
-    setReaction(member, 'reviews', reviewId, '🎵', alice.uid, false, true),
+    removeReply(member, reviewId, ownReply, alice.uid, false),
+    addReply(second, reviewId, bob, 'Respuesta C'),
+    setReaction(member, 'reviews', reviewId, '🎵', alice.uid, false),
   ]);
   const updated = (await getDocFromServer(reviewRef)).data();
   assert.deepEqual(updated.comments.map(reply => reply.text), ['Respuesta B', 'Respuesta C']);
   assert.deepEqual(updated.reactions['🎵'], ['second']);
-  await removeReply(admin, reviewId, updated.comments[0], 'admin', true, true);
-  await setReaction(second, 'reviews', reviewId, '🎵', bob.uid, false, true);
+  await removeReply(admin, reviewId, updated.comments[0], 'admin', true);
+  await setReaction(second, 'reviews', reviewId, '🎵', bob.uid, false);
   assert.deepEqual((await getDocFromServer(reviewRef)).data().reactions['🎵'], []);
 
   const recommendation = doc(member, 'recommendations', 'fixture');
   await setDoc(recommendation, {
-    userId: alice.uid, userName: alice.displayName, type: 'album', itemName: 'Álbum ficticio',
-    artistName: artist.name, imageUrl: '', spotifyUrl: '', pitch: 'Disco de prueba',
+    userId: alice.uid, userName: alice.displayName, type: 'album', itemName: '',
+    artistName: '', catalogIdentity: { provider: 'spotify', id: 'FixtureAlbum' }, imageUrl: '', spotifyUrl: '', pitch: 'Disco de prueba',
     tag: 'chill', reactions: {}, createdAt: serverTimestamp(),
   });
   await Promise.all([
-    setReaction(member, 'recommendations', recommendation.id, '🎵', alice.uid, true, true),
-    setReaction(second, 'recommendations', recommendation.id, '🎵', bob.uid, true, true),
+    setReaction(member, 'recommendations', recommendation.id, '🎵', alice.uid, true),
+    setReaction(second, 'recommendations', recommendation.id, '🎵', bob.uid, true),
   ]);
   assert.deepEqual(new Set((await getDocFromServer(recommendation)).data().reactions['🎵']), new Set(['member', 'second']));
   await assert.rejects(setDoc(doc(member, 'artists', 'official'), { ...artist, status: 'official' }), deny);

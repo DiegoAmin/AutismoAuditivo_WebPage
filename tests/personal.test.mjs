@@ -57,7 +57,7 @@ test('datos privados por UID, identidad de origen y flujos personales en Firesto
 
   assert.equal(await saveMusic(alice, uid, { ...album, provider: 'fixture-provider' }), true);
   assert.equal(await saveMusic(alice, uid, { ...album, kind: 'track' }), true);
-  const unidentified = { provider: 'spotify', kind: 'track', name: 'Sin ID', artist: 'A' };
+  const unidentified = { provider: 'fixture-provider', kind: 'track', name: 'Sin ID', artist: 'A' };
   assert.equal(await saveMusic(alice, uid, unidentified), true);
   assert.equal(await saveMusic(alice, uid, { ...unidentified, name: ' sin  id ', artist: 'a' }), false);
   await assert.rejects(updateDoc(saved.ref, { item: { ...album, id: 'altered' }, updatedAt: serverTimestamp() }), denied);

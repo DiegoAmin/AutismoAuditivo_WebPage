@@ -1,3 +1,6 @@
+import { displayMusic } from "../catalog/reference.ts";
+import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
@@ -32,14 +35,17 @@ export const PublicProfile = () => {
     if (uid) fetchProfile();
   }, [uid]);
 
-  const showcaseTrack = profile?.showcaseTrack;
-  const topTracks = profile?.topTracks || [];
-  const topAlbums = profile?.topAlbums || [];
+  const rawTracks = profile?.topTracks ?? [];
+  const rawAlbums = profile?.topAlbums ?? [];
+  const metadata = useSpotifyMetadata([profile?.showcaseTrack, ...rawTracks, ...rawAlbums]);
+  const showcaseTrack = profile?.showcaseTrack && displayMusic(profile.showcaseTrack, metadata, "track");
+  const topTracks = rawTracks.map(item => displayMusic(item, metadata, "track"));
+  const topAlbums = rawAlbums.map(item => displayMusic(item, metadata, "album"));
 
   // Extracción del color dominante del BANGER
   const [artworkGlow, setArtworkGlow] = useState(null);
   const glowColor = "var(--accent)";
-  const showcaseImage = showcaseTrack?.image;
+  const showcaseImage = showcaseTrack?.provider === "spotify" || showcaseTrack?.url?.startsWith("https://open.spotify.com/") ? null : showcaseTrack?.image;
   useEffect(() => {
     if (!showcaseImage) return;
     const fac = new FastAverageColor();
@@ -98,8 +104,8 @@ export const PublicProfile = () => {
               onMouseEnter={() => setHoveredIndex(idx)}
               onMouseLeave={() => setHoveredIndex(null)}
             >
-              {item.image ? (
-                <img src={item.image} alt={item.name} style={{ width: "100%", height: "100%", objectFit: "cover", transition: "transform 0.35s ease", transform: isHovered ? "scale(1.08)" : "scale(1)" }} />
+              {item.image && !item.url?.startsWith("https://open.spotify.com/") ? (
+                <img src={item.image} alt={item.name} style={{ width: "100%", height: "100%", objectFit: "contain", transition: "transform 0.35s ease", transform: isHovered ? "scale(1.08)" : "scale(1)" }} />
               ) : (
                 <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "3rem", backgroundColor: "#111" }}>{type === 'canciones' ? '🎵' : '💿'}</div>
               )}
@@ -131,7 +137,8 @@ export const PublicProfile = () => {
                 <h4 style={{ fontSize: "0.9rem", fontWeight: 700, color: "#fff", marginBottom: "0.2rem", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.name}</h4>
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "0.8rem" }}>{item.artist}</span>
 
-                {item.url && (
+                {item.url?.startsWith("https://open.spotify.com/") && <SpotifyLink url={item.url} />}
+                {item.url && !item.url.startsWith("https://open.spotify.com/") && (
                   <a href={item.url} target="_blank" rel="noopener noreferrer" className="btn" style={{ backgroundColor: glowColor, color: "#000", padding: "0.35rem 0.8rem", borderRadius: "999px", fontSize: "0.72rem", fontWeight: 700 }}>
                     Escuchar
                   </a>
@@ -159,7 +166,7 @@ export const PublicProfile = () => {
       <section className="card" style={{ position: "relative", overflow: "hidden", padding: 0, border: `1px solid ${glowBg}`, boxShadow: `0 20px 50px -15px ${glowBg}` }}>
         
         {/* BANNER DIFUMINADO AL FONDO */}
-        {showcaseTrack?.image && (
+        {showcaseImage && (
           <div 
             style={{
               position: "absolute",
@@ -167,7 +174,7 @@ export const PublicProfile = () => {
               left: "-40px",
               right: "-40px",
               height: "550px",
-              backgroundImage: `url(${showcaseTrack.image})`,
+              backgroundImage: `url(${showcaseImage})`,
               backgroundSize: "cover",
               backgroundPosition: "center",
               filter: "blur(25px)",
@@ -188,7 +195,7 @@ export const PublicProfile = () => {
               <img 
                 src={profile.photoURL || `https://ui-avatars.com/api/?name=${profile.username || "User"}&background=1c1c21&color=fafafa`} 
                 alt="Avatar" 
-                style={{ width: "100%", height: "100%", objectFit: "cover" }} 
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
                 onError={(e) => { e.target.onerror = null; e.target.src = `https://ui-avatars.com/api/?name=${profile.username || "User"}&background=1c1c21&color=fafafa`; }} 
               />
             </div>
@@ -218,7 +225,7 @@ export const PublicProfile = () => {
                     <img
                       src={showcaseTrack.image}
                       alt=""
-                      style={{ width: "70px", height: "70px", borderRadius: "10px", objectFit: "cover", boxShadow: `0 8px 20px rgba(0,0,0,0.6)`, border: "1px solid rgba(255,255,255,0.1)" }}
+                      style={{ width: "70px", height: "70px", borderRadius: "10px", objectFit: "contain", boxShadow: `0 8px 20px rgba(0,0,0,0.6)`, border: "1px solid rgba(255,255,255,0.1)" }}
                     />
                   )}
                   <span style={{ position: "absolute", bottom: "-4px", right: "-4px", background: glowColor, borderRadius: "50%", padding: "3px", fontSize: "0.7rem", display: "flex" }}>🔥</span>
@@ -245,7 +252,7 @@ export const PublicProfile = () => {
                   </div>
 
                   <h3 style={{ fontSize: "1rem", fontWeight: 800, margin: "0 0 0.15rem 0", wordBreak: "break-word", lineHeight: 1.2 }}>{showcaseTrack.name}</h3>
-                  <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{showcaseTrack.artist}</p>
+                  <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{showcaseTrack.artist}</p><SpotifyLink url={showcaseTrack.url} />
                 </div>
               </div>
 

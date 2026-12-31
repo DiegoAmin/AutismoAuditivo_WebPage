@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { searchMusic } from '../catalog/search';
 import CatalogFeedback from '../catalog/CatalogFeedback.jsx';
 import SaveMusicButton from '../personal/SaveMusicButton.jsx';
+import SpotifyLink from '../catalog/SpotifyLink.jsx';
 
 export default function Explore() {
   const [kind, setKind] = useState('track');
@@ -64,9 +65,7 @@ export default function Explore() {
             <li className="card search-result" key={`${item.provider}:${item.kind}:${item.id || item.url || index}`}>
               {item.image && <img src={item.image} width="56" height="56" loading="lazy" alt="" />}
               <div><strong>{item.name}</strong>{item.artist && <p className="muted">{item.artist}</p>}</div>
-              {item.url?.startsWith('https://open.spotify.com/') && (
-                <a className="text-link" href={item.url} target="_blank" rel="noreferrer">Abrir en Spotify</a>
-              )}
+              <SpotifyLink url={item.url} />
               <SaveMusicButton item={item} />
             </li>
           ))}

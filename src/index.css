@@ -551,3 +551,15 @@ button, .segmented-control, .bottom-nav {
   box-shadow: 0 4px 14px rgba(255, 255, 255, 0.15);
   font-weight: 700;
 }
+.spotify-attribution {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0.35rem;
+}
+
+.spotify-attribution img {
+  width: 72px;
+  height: auto;
+  display: block;
+}

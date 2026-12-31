@@ -1,15 +1,8 @@
 import { useState, useEffect } from "react";
 import { onIdTokenChanged, signOut } from "firebase/auth";
-import { auth, communitySessionsEnabled } from "../firebase/config.js";
+import { auth } from "../firebase/config.js";
 
 import { AuthContext } from "./useAuth.js";
-
-// AQUÍ DEFINIMOS A LOS JEFES
-const ADMIN_EMAILS = [
-  "logrosluisma@gmail.com",
-  "sancheziguti@gmail.com",
-  "diegoaminhernandez@gmail.com"
-];
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -22,7 +15,7 @@ export const AuthProvider = ({ children }) => {
       const request = ++version;
       setUser(currentUser);
       setLoading(false);
-      if (!currentUser || !communitySessionsEnabled) {
+      if (!currentUser) {
         setAdminUid(null);
         return;
       }
@@ -37,9 +30,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => signOut(auth);
 
-  const isAdmin = !!user && (communitySessionsEnabled
-    ? adminUid === user.uid
-    : ADMIN_EMAILS.includes(user.email));
+  const isAdmin = !!user && adminUid === user.uid;
 
   return (
     <AuthContext.Provider value={{ user, isAdmin, logout, loading }}>

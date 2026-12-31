@@ -2,6 +2,7 @@ import {
   arrayRemove, arrayUnion, collection, doc, FieldPath, runTransaction, serverTimestamp, updateDoc, type Firestore,
 } from 'firebase/firestore';
 import type { CatalogItem } from '../catalog/types';
+import { storedSelection } from '../catalog/reference.ts';
 
 type PostCollection = 'reviews' | 'recommendations';
 
@@ -28,7 +29,12 @@ export async function saveReview(db: Firestore, content: ReviewContent, existing
   const scope = content.sessionId ?? `legacy:${encodeURIComponent(content.artistName)}`;
   const ref = doc(db, 'reviews', existingId ?? `${scope}:${content.userId}`);
   const { userName, rating, comment, favoriteTracks, favoriteAlbum } = content;
-  const fields = { userName, rating, comment, favoriteTracks, favoriteAlbum, updatedAt: serverTimestamp() };
+  const fields = {
+    userName, rating, comment,
+    favoriteTracks: favoriteTracks.map(item => storedSelection(item, 'track')),
+    favoriteAlbum: favoriteAlbum ? storedSelection(favoriteAlbum, 'album') : null,
+    updatedAt: serverTimestamp(),
+  };
   if (existingId) {
     await updateDoc(ref, fields);
     return;
@@ -49,18 +55,17 @@ export async function saveReview(db: Firestore, content: ReviewContent, existing
 
 export async function setReaction(
   db: Firestore, collectionName: PostCollection, id: string,
-  emoji: string, uid: string, active: boolean, guarded: boolean,
+  emoji: string, uid: string, active: boolean,
 ) {
   const ref = doc(db, collectionName, id);
   const field = new FieldPath('reactions', emoji);
   const change = active ? arrayUnion(uid) : arrayRemove(uid);
-  const marker = guarded ? ['lastInteraction', { emoji }] : [];
-  await updateDoc(ref, field, change, ...marker);
+  await updateDoc(ref, field, change, 'lastInteraction', { emoji });
 }
 
 export async function addReply(
   db: Firestore, reviewId: string, author: { uid: string; displayName: string | null },
-  text: string, guarded: boolean,
+  text: string,
 ) {
   const ref = doc(db, 'reviews', reviewId);
   const reply: ReviewReply = {
@@ -72,16 +77,16 @@ export async function addReply(
   };
   await updateDoc(ref, {
     comments: arrayUnion(reply),
-    ...(guarded && { lastInteraction: { reply: 'add' } }),
+    lastInteraction: { reply: 'add' },
   });
 }
 
 export async function removeReply(
-  db: Firestore, reviewId: string, reply: ReviewReply, uid: string, isAdmin: boolean, guarded: boolean,
+  db: Firestore, reviewId: string, reply: ReviewReply, uid: string, isAdmin: boolean,
 ) {
   if (reply.userId !== uid && !isAdmin) throw new Error('No tienes permiso para eliminar esta respuesta.');
   await updateDoc(doc(db, 'reviews', reviewId), {
     comments: arrayRemove(reply),
-    ...(guarded && { lastInteraction: { reply: 'remove' } }),
+    lastInteraction: { reply: 'remove' },
   });
 }

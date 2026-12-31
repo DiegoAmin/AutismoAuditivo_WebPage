@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, setDoc, doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { communitySessionsEnabled, db } from "../firebase/config.js";
 import { publishWeeklySession } from "../community/sessions";
-import { findSpotifyArtist } from "../spotify/search";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { useAuth } from "../context/useAuth.js";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { FastAverageColor } from "fast-average-color";
@@ -142,24 +142,11 @@ export const Roulette = () => {
     setStatusMessage(null);
 
     try {
-      let finalImg = winner.spotifyImage || null;
-      let finalUrl = winner.spotifyUrl || null;
-
-      if (!finalImg) {
-        try {
-          const artist = await findSpotifyArtist(winner.name);
-          finalImg = artist?.image || null;
-          finalUrl = finalUrl || artist?.url;
-        } catch (err) {
-          console.error("Error buscando fallback en Spotify:", err);
-        }
-      }
-
       const artist = {
         name: winner.name.trim(),
         category: winner.category,
-        spotifyUrl: finalUrl || `https://open.spotify.com/search/${encodeURIComponent(winner.name.trim())}/artists`,
-        spotifyImage: finalImg,
+        spotifyUrl: winner.spotifyUrl || "",
+        spotifyImage: null,
       };
       if (communitySessionsEnabled) {
         await publishWeeklySession(db, artist, winner.id, selection.sessionId);
@@ -332,6 +319,7 @@ export const Roulette = () => {
               >
                 {displayedArtist.name}
               </Motion.h2>
+              <SpotifyLink url={displayedArtist.spotifyUrl} />
             </>
           ) : (
             <p style={{ color: "var(--text-muted)", fontSize: "1.05rem", fontStyle: "italic", margin: 0 }}>

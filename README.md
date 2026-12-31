@@ -59,17 +59,17 @@ El service worker se genera en `npm run build` y se registra en `npm run preview
 
 El build usa la configuración histórica de Firebase únicamente cuando Vercel indica `VERCEL_ENV=production`. Mantén activadas las variables de sistema de Vercel para el despliegue aprobado. Un preview remoto apunta al `127.0.0.1` del dispositivo que lo abre. Un enlace de Vercel por sí solo no ofrece Auth, Firestore ni datos de prueba, y el navegador puede restringir el acceso desde HTTPS a servicios locales. Para probar los flujos usa `npm run preview` y los emuladores en el mismo equipo. Un preview remoto utilizable por el equipo requiere un entorno de pruebas aislado accesible desde el navegador.
 
-La atmósfera se guarda por UID en el dispositivo. En emuladores también se sincroniza en `users/{uid}/preferences/appearance`. Habilitar `VITE_FIREBASE_THEME_SYNC=true` en producción queda condicionado a revisar y desplegar reglas de acceso por propietario en una fase autorizada. `firestore.emulator.rules` es un prototipo exclusivo para datos de prueba. La configuración y las reglas reales no se gestionan desde este archivo.
+La atmósfera se guarda por UID en el dispositivo. En emuladores también se sincroniza en `users/{uid}/preferences/appearance`. Habilitar `VITE_FIREBASE_THEME_SYNC=true` en producción queda condicionado a revisar y desplegar reglas de acceso por propietario en una fase autorizada. `firestore.rules` es el candidato común para emuladores y una publicación autorizada. Su presencia en Git no cambia las reglas activas.
 
 Las nuevas sesiones se habilitan automáticamente en emuladores. En producción, `VITE_COMMUNITY_SESSIONS=true` requiere revisar y compatibilizar las reglas de acceso reales, preparar la recuperación y asignar el *custom claim* `admin: true` a los administradores mediante un entorno autorizado. Las reglas de prueba usan ese claim y datos sintéticos. La sesión y `globals/general` se escriben juntas. Al registrar la primera sesión se conserva la selección anterior con semana desconocida. Las sesiones nuevas guardan el progreso por UID en `weeklySessions/{id}/progress` y las reseñas mantienen su colección con un `sessionId`. Los documentos anteriores conservan sus identificadores.
 
-La prueba enfocada se ejecuta con `node --test tests/community.test.mjs` (Node 22.18 o posterior) contra una instancia desechable del emulador de Firestore. Usa el proyecto `demo-musique-community-test`, el puerto `8180` y `firestore.emulator.rules`.
+La prueba enfocada se ejecuta con `node --test tests/community.test.mjs` (Node 22.18 o posterior) contra una instancia desechable del emulador de Firestore. Usa el proyecto `demo-musique-community-test`, el puerto `8180` y `firestore.rules`.
 
-Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producción, verifica primero las reglas reales para `users/{uid}/library`, `listeningDiary` y `physicalCollection`, el campo opcional `catalogIdentity` de Bangers y las condiciones de almacenamiento de metadatos del proveedor. Los tops y el himno del perfil conservan su almacenamiento actual.
+Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producción, verifica primero las reglas reales para `users/{uid}/library`, `listeningDiary` y `physicalCollection`, el campo opcional `catalogIdentity` de Bangers y las condiciones de almacenamiento de metadatos del proveedor. Los tops y el himno conservan sus selecciones y usan referencias para las nuevas escrituras de Spotify.
 
-La biblioteca deduplica por proveedor, tipo e ID. Para Bangers anteriores recupera el ID de un enlace de Spotify cuando se puede verificar; si falta, usa el título y el artista normalizados dentro del proveedor y tipo, sin fusionar esa entrada con una edición identificada solo porque coincide el nombre. Las entradas del diario representan escuchas distintas y pueden compartir álbum y fecha.
+La biblioteca deduplica por proveedor, tipo e ID. Un Banger anterior se puede guardar cuando su enlace permite recuperar una identidad inequívoca. La consulta de Spotify devuelve metadatos para la vista activa y usa respuestas sin caché. El JSON de exportación conserva datos aportados por el usuario y omite los identificadores, nombres, imágenes y enlaces recibidos de Spotify. Las escuchas distintas pueden compartir álbum y fecha.
 
-Para validar Personal, inicia un emulador de Firestore desechable con `firestore.emulator.rules`, el proyecto `demo-musique-personal-test` y el puerto `8280`. Ejecuta `node --test tests/personal.test.mjs` con Node 22.18 o posterior.
+Para validar Personal, inicia un emulador de Firestore desechable con `firestore.rules`, el proyecto `demo-musique-personal-test` y el puerto `8280`. Ejecuta `node --test tests/personal.test.mjs` con Node 22.18 o posterior.
 
 ## Activación en Vercel
 
@@ -84,5 +84,7 @@ El proyecto consultado usa Vite y Node.js 24. `vercel.json` fija la salida en `d
 | `VITE_PERSONAL` | Mantener ausente o en `false` hasta validar la privacidad por UID y resolver la retención de metadatos. |
 
 El inventario de Vercel mostró las seis claves de Firebase y las dos de Spotify con alcance Production y Preview. No se consultaron los valores. Las tres banderas de activación no figuraron en el listado visible. Configura los valores de producción y cualquier entorno aislado solo en la ventana de lanzamiento aprobada. Los flags por sí solos no resuelven las reglas de escritura vigentes ni la persistencia de metadatos en flujos heredados.
+
+El [procedimiento de release](RELEASE.md) define el respaldo, la activación y el rollback.
 
 Consulta [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) y [ROADMAP.md](ROADMAP.md) para el alcance de producto y los pasos de la siguiente fase.

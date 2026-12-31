@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { doc, onSnapshot, collection, deleteDoc, query, where } from "firebase/firestore";
+import { displayMusic } from "../catalog/reference.ts";
+import { useSpotifyMetadata } from "../catalog/useSpotifyMetadata";
+import SpotifyLink from "../catalog/SpotifyLink.jsx";
 import { communitySessionsEnabled, db } from "../firebase/config.js";
 import { addReply, removeReply, saveReview, setReaction } from "../community/interactions";
 import { useCatalogResults } from "../catalog/useCatalogResults";
@@ -95,6 +98,10 @@ export const Reviews = () => {
     .filter(review => legacyArchive ? !legacyArtist || review.artistName === legacyArtist : review.artistName === currentArtist?.name))
     .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
 
+  const metadata = useSpotifyMetadata([favoriteAlbum, ...favoriteTracks,
+    ...artistReviews.flatMap(review => [review.favoriteAlbum, ...(review.favoriteTracks ?? [])])]);
+  const draftAlbum = favoriteAlbum && displayMusic(favoriteAlbum, metadata, "album");
+
   // Include review identity to load the initial snapshot without overwriting a draft
   // when another member reacts or comments on the same review.
   const myReview = canWriteReview ? artistReviews.find(review => review.userId === user?.uid) : null;
@@ -110,7 +117,7 @@ export const Reviews = () => {
 
   const addTrack = (track) => {
     if (favoriteTracks.length >= 3) return alert("Solo puedes elegir 3 canciones top.");
-    if (favoriteTracks.some(t => t.name === track.name)) return;
+    if (favoriteTracks.some(t => (t.id && t.id === track.id) || (t.name && t.name === track.name))) return;
     setFavoriteTracks([...favoriteTracks, track]);
     setTrackQuery("");
   };
@@ -152,7 +159,7 @@ export const Reviews = () => {
     if (!user) return;
     setActionError("");
     try {
-      await setReaction(db, "reviews", reviewId, emoji, user.uid, !reactions[emoji]?.includes(user.uid), communitySessionsEnabled);
+      await setReaction(db, "reviews", reviewId, emoji, user.uid, !reactions[emoji]?.includes(user.uid));
       setEmojiPickerReviewId(null);
     } catch { setActionError("No se pudo actualizar la reacci?n."); }
   };
@@ -163,7 +170,7 @@ export const Reviews = () => {
     setActionError("");
     setReplyPending(true);
     try {
-      await addReply(db, reviewId, user, text, communitySessionsEnabled);
+      await addReply(db, reviewId, user, text);
       setReplyText(value => value.trim() === text ? "" : value);
     } catch { setActionError("No se pudo publicar la respuesta."); }
     finally { setReplyPending(false); }
@@ -172,7 +179,7 @@ export const Reviews = () => {
   const handleDeleteComment = async (reviewId, reply) => {
     if (!user) return;
     setActionError("");
-    try { await removeReply(db, reviewId, reply, user.uid, isAdmin, communitySessionsEnabled); }
+    try { await removeReply(db, reviewId, reply, user.uid, isAdmin); }
     catch { setActionError("No se pudo eliminar la respuesta."); }
   };
 
@@ -279,9 +286,9 @@ export const Reviews = () => {
                       <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                         {trackResults.map((t, idx) => (
                           <div key={idx} onClick={() => addTrack(t)} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                            {t.image && <img src={t.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
+                            {t.image && <img src={t.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "contain" }} />}
                             <div style={{ fontSize: "0.85rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              <strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span>
+                              <strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span><SpotifyLink url={t.url} />
                             </div>
                           </div>
                         ))}
@@ -292,12 +299,12 @@ export const Reviews = () => {
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
                   <AnimatePresence>
-                    {favoriteTracks.map((t, idx) => (
+                    {favoriteTracks.map((item, idx) => { const t = displayMusic(item, metadata, "track"); return (
                       <Motion.div key={idx} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} style={{ display: "flex", alignItems: "center", gap: "0.5rem", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.35rem 0.75rem", borderRadius: "8px", fontSize: "0.85rem" }}>
-                        <span>{idx + 1}. {t.name}</span>
+                        <span>{idx + 1}. {t.name}</span><SpotifyLink url={t.url} />
                         <button type="button" onClick={() => removeTrack(idx)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontWeight: "bold" }}>×</button>
                       </Motion.div>
-                    ))}
+                    ); })}
                   </AnimatePresence>
                 </div>
               </div>
@@ -308,8 +315,8 @@ export const Reviews = () => {
                 {favoriteAlbum ? (
                   <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.5rem 0.75rem", borderRadius: "8px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.85rem" }}>
-                      {favoriteAlbum.image && <img src={favoriteAlbum.image} alt="" style={{ width: "35px", height: "35px", borderRadius: "4px", objectFit: "cover" }} />}
-                      <strong>{favoriteAlbum.name}</strong>
+                      {draftAlbum.image && <img src={draftAlbum.image} alt="" style={{ width: "35px", height: "35px", borderRadius: "4px", objectFit: "contain" }} />}
+                      <strong>{draftAlbum.name}</strong><SpotifyLink url={draftAlbum.url} />
                     </div>
                     <button type="button" onClick={() => setFavoriteAlbum(null)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontSize: "0.85rem" }}>Cambiar</button>
                   </Motion.div>
@@ -322,8 +329,8 @@ export const Reviews = () => {
                         <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                           {albumResults.map((a, idx) => (
                             <div key={idx} onClick={() => { setFavoriteAlbum(a); setAlbumQuery(""); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
-                              {a.image && <img src={a.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
-                              <div style={{ fontSize: "0.85rem" }}><strong>{a.name}</strong> <span style={{ color: "var(--text-muted)" }}>({a.artist})</span></div>
+                              {a.image && <img src={a.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "contain" }} />}
+                              <div style={{ fontSize: "0.85rem" }}><strong>{a.name}</strong> <span style={{ color: "var(--text-muted)" }}>({a.artist})</span><SpotifyLink url={a.url} /></div>
                             </div>
                           ))}
                         </Motion.div>
@@ -351,6 +358,8 @@ export const Reviews = () => {
             <Motion.div variants={containerVariants} initial="hidden" animate="show" className="reviews-list">
               <AnimatePresence>
                 {artistReviews.map((rev) => {
+                  const album = rev.favoriteAlbum && displayMusic(rev.favoriteAlbum, metadata, "album");
+                  const tracks = rev.favoriteTracks?.map(item => displayMusic(item, metadata, "track"));
                   const reactions = rev.reactions || {};
                   const commentsList = rev.comments || [];
                   const isReplying = activeCommentReviewId === rev.id;
@@ -385,15 +394,15 @@ export const Reviews = () => {
                         <div style={{ background: "rgba(0,0,0,0.2)", border: "1px solid var(--border)", borderRadius: "10px", padding: "0.85rem", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", fontSize: "0.85rem", marginBottom: "1rem" }}>
                           <div>
                             <strong style={{ display: "block", color: "var(--text-muted)", marginBottom: "0.3rem", fontSize: "0.75rem", textTransform: "uppercase" }}>Top 3 Canciones</strong>
-                            {rev.favoriteTracks?.length ? rev.favoriteTracks.map((t, i) => (
+                            {tracks?.length ? tracks.map((t, i) => (
                               <div key={i} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: "0.2rem" }}>
-                                {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-main)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.35rem" }} onMouseOver={(e) => e.currentTarget.style.color = "var(--accent-green)"} onMouseOut={(e) => e.currentTarget.style.color = "var(--text-main)"}><span>{i + 1}. {t.name}</span></a> : <span>{i + 1}. {t.name}</span>}
+                                {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-main)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.35rem" }} onMouseOver={(e) => e.currentTarget.style.color = "var(--accent-green)"} onMouseOut={(e) => e.currentTarget.style.color = "var(--text-main)"}><span>{i + 1}. {t.name}</span></a> : <span>{i + 1}. {t.name}</span>}<SpotifyLink url={t.url} />
                               </div>
                             )) : <span style={{ color: "var(--text-muted)" }}>Ninguna</span>}
                           </div>
                           <div>
                             <strong style={{ display: "block", color: "var(--text-muted)", marginBottom: "0.3rem", fontSize: "0.75rem", textTransform: "uppercase" }}>Álbum Favorito</strong>
-                            {rev.favoriteAlbum ? (rev.favoriteAlbum.url ? <a href={rev.favoriteAlbum.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-main)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.35rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }} onMouseOver={(e) => e.currentTarget.style.color = "var(--accent-green)"} onMouseOut={(e) => e.currentTarget.style.color = "var(--text-main)"}><span>{rev.favoriteAlbum.name}</span></a> : <div>{rev.favoriteAlbum.name}</div>) : <span style={{ color: "var(--text-muted)" }}>Ninguno</span>}
+                            {album ? (album.url ? <a href={album.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-main)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.35rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }} onMouseOver={(e) => e.currentTarget.style.color = "var(--accent-green)"} onMouseOut={(e) => e.currentTarget.style.color = "var(--text-main)"}><span>{album.name}</span></a> : <div>{album.name}</div>) : <span style={{ color: "var(--text-muted)" }}>Ninguno</span>}<SpotifyLink url={album?.url} />
                           </div>
                         </div>
                       )}
