@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot, setDoc, doc, updateDoc } from "firebase/firestore";
-import { db } from "../firebase/config.js";
+import { collection, onSnapshot, setDoc, doc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { communitySessionsEnabled, db } from "../firebase/config.js";
+import { publishWeeklySession } from "../community/sessions";
+import { findSpotifyArtist } from "../spotify/search";
 import { useAuth } from "../context/useAuth.js";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { FastAverageColor } from "fast-average-color";
@@ -18,6 +20,8 @@ export const Roulette = () => {
   const [spinCount, setSpinCount] = useState(0);
   const [isCrowning, setIsCrowning] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const [published, setPublished] = useState(false);
   
   // Colores reactivos
   const [glowColor, setGlowColor] = useState("var(--accent-green)");
@@ -31,12 +35,21 @@ export const Roulette = () => {
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (!communitySessionsEnabled || !isAdmin) return;
+    return onSnapshot(doc(db, "globals", "general"), { includeMetadataChanges: true }, (snapshot) => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+        setSelection({ sessionId: snapshot.data()?.sessionId ?? null });
+      }
+    }, () => setStatusMessage("No se pudo consultar la selección actual."));
+  }, [isAdmin]);
+
   const rouletteCandidates = artists.filter(
     a => a.category === category && a.status === listType
   );
 
   const handleConfigChange = (type, val) => {
-    if (isSpinning) return;
+    if (isSpinning || isCrowning) return;
     if (type === "category") setCategory(val);
     if (type === "listType") setListType(val);
     resetRoulette();
@@ -45,6 +58,7 @@ export const Roulette = () => {
   const resetRoulette = () => {
     setSpinCount(0);
     setWinner(null);
+    setPublished(false);
     setDisplayedArtist(null);
     setStatusMessage(null);
     setGlowColor("var(--accent-green)");
@@ -123,7 +137,7 @@ export const Roulette = () => {
   };
 
   const setArtistOfTheWeek = async () => {
-    if (!winner || !isAdmin) return;
+    if (!winner || !isAdmin || isCrowning || published || (communitySessionsEnabled && !selection)) return;
     setIsCrowning(true);
     setStatusMessage(null);
 
@@ -133,29 +147,31 @@ export const Roulette = () => {
 
       if (!finalImg) {
         try {
-          const res = await fetch(`/api/spotify?artist=${encodeURIComponent(winner.name.trim())}`);
-          const data = await res.json();
-          if (data && data.image) {
-            finalImg = data.image;
-            finalUrl = data.url;
-          }
+          const artist = await findSpotifyArtist(winner.name);
+          finalImg = artist?.image || null;
+          finalUrl = finalUrl || artist?.url;
         } catch (err) {
           console.error("Error buscando fallback en Spotify:", err);
         }
       }
 
-      await setDoc(doc(db, "globals", "general"), {
+      const artist = {
         name: winner.name.trim(),
         category: winner.category,
         spotifyUrl: finalUrl || `https://open.spotify.com/search/${encodeURIComponent(winner.name.trim())}/artists`,
         spotifyImage: finalImg,
-        updatedAt: new Date()
-      });
+      };
+      if (communitySessionsEnabled) {
+        await publishWeeklySession(db, artist, winner.id, selection.sessionId);
+      } else {
+        await setDoc(doc(db, "globals", "general"), { ...artist, updatedAt: serverTimestamp() }, { merge: true });
+      }
 
+      setPublished(true);
       setStatusMessage(`✨ "${winner.name}" ha sido fijado como el Artista de la Semana.`);
     } catch (error) {
       console.error("Error al coronar al artista:", error);
-      setStatusMessage("Error al guardar en Firestore.");
+      setStatusMessage(error.code ? "No se pudo guardar la selección." : error.message);
     } finally {
       setIsCrowning(false);
     }
@@ -372,7 +388,7 @@ export const Roulette = () => {
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={setArtistOfTheWeek}
-              disabled={isCrowning}
+              disabled={isCrowning || published || (communitySessionsEnabled && !selection)}
               className="btn"
               style={{ width: "100%", backgroundColor: glowColor, color: "#000", fontWeight: 800, padding: "0.85rem", borderRadius: "999px", boxShadow: `0 6px 20px ${glowBg}` }}
             >
@@ -382,6 +398,7 @@ export const Roulette = () => {
             <button
               type="button"
               onClick={resetRoulette}
+              disabled={isCrowning}
               style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.85rem", textDecoration: "underline", marginTop: "0.25rem" }}
             >
               Reiniciar ruleta

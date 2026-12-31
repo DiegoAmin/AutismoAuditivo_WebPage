@@ -14,6 +14,7 @@ const Profile = lazy(() => import('./pages/Profile.jsx').then(module => ({ defau
 const PublicProfile = lazy(() => import('./pages/PublicProfile.jsx').then(module => ({ default: module.PublicProfile })));
 const Explore = lazy(() => import('./pages/Explore.jsx'));
 const Community = lazy(() => import('./pages/Community.jsx'));
+const SessionHistory = lazy(() => import('./pages/SessionHistory.jsx'));
 const Library = lazy(() => import('./pages/Library.jsx'));
 
 const iconPaths = {
@@ -99,6 +100,7 @@ export default function App() {
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/explore" element={<Explore />} />
               <Route path="/community" element={<Community />} />
+              <Route path="/community/sessions" element={<SessionHistory />} />
               <Route path="/roulette" element={<Roulette />} />
               <Route path="/reviews" element={<Reviews />} />
               <Route path="/muro" element={<Recommendations />} />

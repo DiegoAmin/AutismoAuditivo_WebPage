@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { searchMusic } from '../spotify/search';
+import { searchMusic } from '../catalog/search';
 
 export default function Explore() {
   const [kind, setKind] = useState('track');

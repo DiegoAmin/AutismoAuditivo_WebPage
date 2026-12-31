@@ -8,6 +8,7 @@ export const primaryNavigation = [
 
 export const communityNavigation = [
   { to: '/dashboard', label: 'Artista de la semana', description: 'Consulta la selección y el progreso del grupo.' },
+  { to: '/community/sessions', label: 'Sesiones semanales', description: 'Revisa las selecciones y reseñas de semanas anteriores.' },
   { to: '/roulette', label: 'Ruleta', description: 'Consulta las categorías y la próxima selección.' },
   { to: '/lists', label: 'Archivo de artistas', description: 'Listas oficiales, sugerencias e historial.' },
   { to: '/reviews', label: 'Foro', description: 'Reseñas, favoritos y conversaciones.' },

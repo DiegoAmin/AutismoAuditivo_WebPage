@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from "firebase/firestore";
-import { db } from "../firebase/config.js";
+import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
+import { communitySessionsEnabled, db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
+import { useCatalogResults } from "../catalog/useCatalogResults";
+import { setReaction } from "../community/interactions";
 import EmojiPicker from "emoji-picker-react";
 import { Link } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
@@ -22,11 +24,12 @@ export const Recommendations = () => {
 
   const [recType, setRecType] = useState("album");
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
+  const searchResults = useCatalogResults(recType, searchQuery);
   const [selectedItem, setSelectedItem] = useState(null);
   const [pitch, setPitch] = useState("");
   const [selectedTag, setSelectedTag] = useState(VIBE_TAGS[0].id);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   const [activeFilter, setActiveFilter] = useState("all");
   const [hoveredCardId, setHoveredCardId] = useState(null);
@@ -49,32 +52,17 @@ export const Recommendations = () => {
     return () => { unsubRecs(); unsubUsers(); };
   }, [user]);
 
-  useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const param = recType === "album" ? "searchAlbum" : "searchTrack";
-        const res = await fetch(`/api/spotify?${param}=${encodeURIComponent(searchQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setSearchResults(data);
-      } catch (err) { console.error("Error buscando en Spotify:", err); }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery, recType]);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!user || !selectedItem || !pitch.trim()) return;
 
+    setActionError("");
     setIsSubmitting(true);
     try {
       await addDoc(collection(db, "recommendations"), {
         type: recType,
         itemName: selectedItem.name,
-        artistName: selectedItem.artist,
+        artistName: selectedItem.artist || "Desconocido",
         imageUrl: selectedItem.image || "",
         spotifyUrl: selectedItem.url || "",
         pitch: pitch.trim().slice(0, 220),
@@ -82,39 +70,29 @@ export const Recommendations = () => {
         userId: user.uid,
         userName: user.displayName || "Usuario",
         reactions: {},
-        createdAt: new Date()
+        createdAt: serverTimestamp()
       });
       setSelectedItem(null);
       setSearchQuery("");
       setPitch("");
-    } catch (error) { console.error("Error al publicar:", error); } 
+    } catch { setActionError("No se pudo publicar la recomendaci?n."); }
     finally { setIsSubmitting(false); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm("¿Quitar esta joyita del muro?")) return;
-    try { await deleteDoc(doc(db, "recommendations", id)); } 
-    catch (error) { console.error("Error al eliminar:", error); }
+    setActionError("");
+    try { await deleteDoc(doc(db, "recommendations", id)); }
+    catch { setActionError("No se pudo eliminar la recomendaci?n."); }
   };
 
-  const handleReaction = async (recId, emojiObject, currentReactions = {}) => {
+  const handleReaction = async (recId, { emoji }, reactions) => {
     if (!user) return;
-    const emoji = emojiObject.emoji;
-    const recRef = doc(db, "recommendations", recId);
-    let updated = { ...currentReactions };
-    const userList = updated[emoji] || [];
-
-    if (userList.includes(user.uid)) {
-      updated[emoji] = userList.filter(uid => uid !== user.uid);
-      if (updated[emoji].length === 0) delete updated[emoji];
-    } else {
-      updated[emoji] = [...userList, user.uid];
-    }
-
+    setActionError("");
     try {
-      await updateDoc(recRef, { reactions: updated });
+      await setReaction(db, "recommendations", recId, emoji, user.uid, !reactions[emoji]?.includes(user.uid), communitySessionsEnabled);
       setEmojiPickerRecId(null);
-    } catch (error) { console.error("Error en reacción:", error); }
+    } catch { setActionError("No se pudo actualizar la reacci?n."); }
   };
 
   const filteredRecs = activeFilter === "all"
@@ -141,6 +119,7 @@ export const Recommendations = () => {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
     >
+      {actionError && <p role="alert">{actionError}</p>}
       <Motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ marginBottom: "1.75rem" }}>
         <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>Comunidad Libre</p>
         <h1 className="page-title" style={{ marginBottom: "0.25rem" }}>Muro de Joyitas</h1>
@@ -178,7 +157,7 @@ export const Recommendations = () => {
                   {searchResults.length > 0 && (
                     <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {searchResults.map((item, idx) => (
-                        <div key={idx} onClick={() => { setSelectedItem(item); setSearchQuery(""); setSearchResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
+                        <div key={idx} onClick={() => { setSelectedItem(item); setSearchQuery(""); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                           {item.image && <img src={item.image} alt="" style={{ width: "36px", height: "36px", borderRadius: "4px", objectFit: "cover" }} />}
                           <div style={{ fontSize: "0.85rem" }}><strong>{item.name}</strong> <span style={{ color: "var(--text-muted)" }}>— {item.artist}</span></div>
                         </div>
@@ -303,7 +282,7 @@ export const Recommendations = () => {
                     </div>
 
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", alignItems: "center", position: "relative" }}>
-                      {Object.entries(reactions).map(([emoji, usersArray]) => {
+                      {Object.entries(reactions).filter(([, members]) => members.length > 0).map(([emoji, usersArray]) => {
                         const hasReacted = usersArray.includes(user?.uid);
                         const reactorsNames = usersArray.map(uid => usersData[uid]?.username || "Usuario").join(", ");
                         return (

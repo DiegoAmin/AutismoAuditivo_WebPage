@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { doc, onSnapshot, setDoc, collection } from "firebase/firestore";
-import { db } from "../firebase/config.js";
+import { doc, onSnapshot, setDoc, collection, serverTimestamp } from "firebase/firestore";
+import { communitySessionsEnabled, db } from "../firebase/config.js";
+import { progressCollection } from "../community/sessions";
 import { useAuth } from "../context/useAuth.js";
 import { Link } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
@@ -9,25 +10,20 @@ import { FastAverageColor } from "fast-average-color";
 export const Dashboard = () => {
   const { user } = useAuth();
   const [currentArtist, setCurrentArtist] = useState(null);
-  const [progressMap, setProgressMap] = useState({});
+  const [progress, setProgress] = useState(null);
+  const [progressError, setProgressError] = useState("");
   const [usersData, setUsersData] = useState({});
   const [glowColor, setGlowColor] = useState(null);
   const artistImage = currentArtist?.spotifyImage;
+  const sessionId = communitySessionsEnabled ? currentArtist?.sessionId : undefined;
+  const progressMap = progress?.sessionId === sessionId ? progress?.members ?? {} : {};
 
   // 1. Suscripciones en tiempo real a Firestore
   useEffect(() => {
     if (!user) return;
 
     const unsubArtist = onSnapshot(doc(db, "globals", "general"), (docSnap) => {
-      if (docSnap.exists()) setCurrentArtist(docSnap.data());
-    });
-
-    const unsubProgress = onSnapshot(collection(db, "progress"), (snapshot) => {
-      const pMap = {};
-      snapshot.docs.forEach((d) => {
-        pMap[d.id] = d.data();
-      });
-      setProgressMap(pMap);
+      setCurrentArtist(docSnap.data() ?? null);
     });
 
     const unsubUsers = onSnapshot(collection(db, "users"), (snapshot) => {
@@ -40,10 +36,16 @@ export const Dashboard = () => {
 
     return () => {
       unsubArtist();
-      unsubProgress();
       unsubUsers();
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || !currentArtist?.name) return;
+    return onSnapshot(progressCollection(db, sessionId), (snapshot) => {
+      setProgress({ sessionId, members: Object.fromEntries(snapshot.docs.map(d => [d.id, d.data()])) });
+    }, () => setProgressError("No se pudo cargar el progreso."));
+  }, [user, sessionId, currentArtist?.name]);
 
   const myProgress = progressMap[user?.uid];
   const userProgress = myProgress?.artistName === currentArtist?.name
@@ -72,14 +74,16 @@ export const Dashboard = () => {
 
   const handleUpdateProgress = async (status) => {
     if (!user || !currentArtist?.name) return;
+    setProgressError("");
     try {
-      await setDoc(doc(db, "progress", user.uid), {
+      await setDoc(doc(progressCollection(db, sessionId), user.uid), {
         displayName: user.displayName || "Usuario",
         status,
         artistName: currentArtist.name,
-        updatedAt: new Date()
+        updatedAt: serverTimestamp()
       });
     } catch (error) {
+      setProgressError("No se pudo actualizar tu progreso.");
       console.error("Error al actualizar progreso:", error);
     }
   };
@@ -133,8 +137,10 @@ export const Dashboard = () => {
           Panel de seguimiento
         </p>
         <h1 className="page-title">Artista Seleccionado</h1>
+        <Link to="/community/sessions">Ver historial de sesiones</Link>
       </Motion.div>
 
+      {progressError && <p role="alert">{progressError}</p>}
       {!isArtistValid ? (
         <Motion.div variants={itemVariants} initial="hidden" animate="show" className="card" style={{ textAlign: "center", padding: "3.5rem 1.5rem" }}>
           <p style={{ color: "var(--text-muted)", fontSize: "1.05rem" }}>

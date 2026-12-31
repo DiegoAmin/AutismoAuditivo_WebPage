@@ -24,6 +24,7 @@ export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const themeSyncEnabled = useEmulators || import.meta.env.VITE_FIREBASE_THEME_SYNC === "true";
+export const communitySessionsEnabled = useEmulators || import.meta.env.VITE_COMMUNITY_SESSIONS === "true";
 
 if (useEmulators) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });

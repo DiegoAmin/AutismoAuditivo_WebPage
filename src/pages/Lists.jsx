@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
 import { useAuth } from "../context/useAuth.js";
+import { useCatalogResults } from "../catalog/useCatalogResults";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
@@ -12,7 +13,7 @@ export const Lists = () => {
   const [newStatus, setNewStatus] = useState(isAdmin ? "official" : "suggestion");
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
+  const searchResults = useCatalogResults("artist", searchQuery);
   const [selectedArtist, setSelectedArtist] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -24,24 +25,6 @@ export const Lists = () => {
     });
     return () => unsubscribe();
   }, []);
-
-  // Autocompletado de Spotify al escribir
-  useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/spotify?searchArtist=${encodeURIComponent(searchQuery)}`);
-        const data = await res.json();
-        if (Array.isArray(data)) setSearchResults(data);
-      } catch (err) {
-        console.error("Error buscando en Spotify:", err);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
 
   // Filtrado por época y orden alfabético
   const currentArtists = artists.filter(a => a.category === activeTab);
@@ -75,7 +58,6 @@ export const Lists = () => {
       });
       setSelectedArtist(null);
       setSearchQuery("");
-      setSearchResults([]);
     } catch (error) {
       console.error("Error al agregar artista:", error);
     } finally {
@@ -203,7 +185,7 @@ export const Lists = () => {
                   <input
                     type="text"
                     className="input-field"
-                    placeholder={`Agregar a ${activeTab === "actuales" ? "Actuales" : "OG's"}...`}
+                    maxLength={200} placeholder={`Agregar a ${activeTab === "actuales" ? "Actuales" : "OG's"}...`}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{ width: "100%", padding: "0.65rem 1rem" }}
@@ -235,7 +217,6 @@ export const Lists = () => {
                             onClick={() => {
                               setSelectedArtist(item);
                               setSearchQuery("");
-                              setSearchResults([]);
                             }}
                             style={{
                               padding: "0.5rem 1rem",

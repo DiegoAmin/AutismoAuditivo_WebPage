@@ -2,15 +2,17 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Demo fixtures. Existing collections may be read by synthetic members.
-    // Preferences store one approved atmosphere under the owner's UID.
-    // Progress stores the current artist name and one legacy listening status.
+    // Demo fixtures and Community rules for review before production rollout.
     function signedIn() {
       return request.auth != null;
     }
 
     function owns(uid) {
       return signedIn() && request.auth.uid == uid;
+    }
+
+    function admin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
     }
 
     function validAppearance() {
@@ -28,6 +30,112 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function currentSelection() {
+      return get(/databases/$(database)/documents/globals/general).data;
+    }
+
+    function validSession(session) {
+      return session.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'startedAt'])
+        && session.name is string && session.name.size() > 0 && session.name.size() <= 200
+        && session.category in ['actuales', 'ogs']
+        && session.artistId is string
+        && session.spotifyUrl is string
+        && (session.spotifyImage == null || session.spotifyImage is string)
+        && session.startedAt == request.time;
+    }
+
+    function pairedSelection() {
+      let data = request.resource.data;
+      let id = data.sessionId;
+      let session = getAfter(/databases/$(database)/documents/weeklySessions/$(id)).data;
+      return !exists(/databases/$(database)/documents/weeklySessions/$(id))
+        && session.startedAt == request.time
+        && data.updatedAt == session.startedAt
+        && data.name == session.name && data.category == session.category
+        && data.artistId == session.artistId
+        && data.spotifyUrl == session.spotifyUrl && data.spotifyImage == session.spotifyImage;
+    }
+
+    function preservesPreviousSelection() {
+      let before = resource.data;
+      let archived = request.resource.data.get('legacySelection', null);
+      return before.get('sessionId', null) == null && before.get('name', '') != '' && before.get('legacySelection', null) == null
+        ? archived == {
+          'name': before.name,
+          'category': before.get('category', null),
+          'spotifyUrl': before.get('spotifyUrl', null),
+          'spotifyImage': before.get('spotifyImage', null),
+          'updatedAt': before.get('updatedAt', null)
+        }
+        : archived == before.get('legacySelection', null);
+    }
+
+    function validReview(data) {
+      return data.artistName is string && data.artistName.size() > 0
+        && data.userName is string
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 5000
+        && data.favoriteTracks is list && data.favoriteTracks.size() <= 3
+        && (data.favoriteAlbum == null || data.favoriteAlbum is map)
+        && data.updatedAt == request.time;
+    }
+
+    function currentReview(data) {
+      let current = currentSelection();
+      return data.artistName == current.name
+        && data.get('sessionId', null) == current.get('sessionId', null);
+    }
+
+    function validReaction(emoji) {
+      let before = resource.data.get('reactions', {});
+      let after = request.resource.data.reactions;
+      let previous = before.get(emoji, []);
+      let next = after.get(emoji, []);
+      let uid = request.auth.uid;
+      return emoji is string && emoji.size() > 0 && emoji.size() <= 32
+        && before.diff(after).affectedKeys().hasOnly([emoji])
+        && (next == previous || next == previous.removeAll([uid])
+          || (!(uid in previous) && next == previous.concat([uid])));
+    }
+
+    function reactionUpdate() {
+      let action = request.resource.data.lastInteraction;
+      return signedIn() && changesOnly(['reactions', 'lastInteraction'])
+        && action.keys().hasOnly(['emoji']) && validReaction(action.emoji);
+    }
+
+    function validReply(reply) {
+      return reply.keys().hasOnly(['id', 'userId', 'userName', 'text', 'createdAt'])
+        && reply.id is string && reply.id.size() > 0
+        && reply.userId == request.auth.uid && reply.userName is string
+        && reply.text is string && reply.text.size() > 0 && reply.text.size() <= 2000
+        && reply.createdAt is string;
+    }
+
+    function appendsReply(before, after) {
+      let index = before.size();
+      return after.size() == index + 1 && validReply(after[index]) && after == before.concat([after[index]]);
+    }
+
+    function removesReply(before, after) {
+      let removed = before.removeAll(after);
+      return removed.size() > 0 && (owns(removed[0].userId) || admin()) && after == before.removeAll([removed[0]]);
+    }
+
+    function replyUpdate() {
+      let action = request.resource.data.lastInteraction;
+      let before = resource.data.get('comments', []);
+      let after = request.resource.data.comments;
+      return signedIn() && changesOnly(['comments', 'lastInteraction'])
+        && action.keys().hasOnly(['reply'])
+        && (action.reply == 'add' && appendsReply(before, after)
+          || action.reply == 'remove' && (after == before || removesReply(before, after)));
+    }
+
     match /users/{uid}/preferences/appearance {
       allow get: if owns(uid);
       allow create, update: if owns(uid) && validAppearance();
@@ -36,6 +144,70 @@ service cloud.firestore {
     match /progress/{uid} {
       allow read: if signedIn();
       allow create, update: if owns(uid) && validProgress();
+    }
+
+    match /users/{uid} {
+      allow create, update: if owns(uid);
+    }
+
+    match /artists/{id} {
+      allow create: if signedIn()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+        && request.resource.data.category in ['actuales', 'ogs']
+        && (request.resource.data.status == 'suggestion'
+          || (admin() && request.resource.data.status in ['official', 'history']));
+      allow update: if admin() && changesOnly(['status']) && request.resource.data.status == 'official';
+      allow delete: if admin();
+    }
+
+    match /globals/general {
+      allow create: if admin()
+        && request.resource.data.keys().hasOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'sessionId', 'updatedAt'])
+        && pairedSelection();
+      allow update: if admin()
+        && changesOnly(['name', 'category', 'artistId', 'spotifyUrl', 'spotifyImage', 'sessionId', 'updatedAt', 'legacySelection'])
+        && preservesPreviousSelection() && pairedSelection();
+    }
+
+    match /weeklySessions/{id} {
+      allow read: if signedIn();
+      allow create: if admin() && validSession(request.resource.data)
+        && getAfter(/databases/$(database)/documents/globals/general).data.get('sessionId', null) == id;
+
+      match /progress/{uid} {
+        allow read: if signedIn();
+        allow create, update: if owns(uid) && validProgress()
+          && currentSelection().sessionId == id && request.resource.data.artistName == currentSelection().name;
+      }
+    }
+
+    match /reviews/{id} {
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.keys().hasOnly(['userId', 'userName', 'artistName', 'sessionId', 'rating',
+          'comment', 'favoriteTracks', 'favoriteAlbum', 'comments', 'reactions', 'updatedAt'])
+        && request.resource.data.comments == [] && request.resource.data.reactions == {}
+        && validReview(request.resource.data) && currentReview(request.resource.data)
+        && (!('sessionId' in request.resource.data) || id == request.resource.data.sessionId + ':' + request.auth.uid);
+      allow update: if (
+          owns(resource.data.userId)
+          && changesOnly(['userName', 'rating', 'comment', 'favoriteTracks', 'favoriteAlbum', 'updatedAt'])
+          && validReview(request.resource.data) && currentReview(request.resource.data)
+        ) || reactionUpdate() || replyUpdate();
+      allow delete: if owns(resource.data.userId) || admin();
+    }
+
+    match /recommendations/{id} {
+      allow create: if owns(request.resource.data.userId)
+        && request.resource.data.keys().hasOnly(['userId', 'userName', 'type', 'itemName', 'artistName',
+          'imageUrl', 'spotifyUrl', 'pitch', 'tag', 'reactions', 'createdAt'])
+        && request.resource.data.type in ['album', 'track']
+        && request.resource.data.itemName is string && request.resource.data.artistName is string
+        && request.resource.data.pitch is string && request.resource.data.pitch.size() > 0
+        && request.resource.data.pitch.size() <= 220
+        && request.resource.data.reactions == {} && request.resource.data.createdAt == request.time;
+      allow update: if reactionUpdate();
+      allow delete: if owns(resource.data.userId) || admin();
     }
 
     match /{collection}/{id} {

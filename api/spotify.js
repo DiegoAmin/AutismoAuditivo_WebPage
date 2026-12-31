@@ -33,6 +33,7 @@ export default async function handler(req, res) {
       }
 
       const tracks = data.tracks.items.map(t => ({
+        id: t.id,
         name: t.name || 'Desconocido',
         artist: t.artists ? t.artists.map(a => a.name).join(', ') : 'Desconocido',
         image: t.album && t.album.images && t.album.images[0] ? t.album.images[0].url : null,
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
       }
 
       const albums = data.albums.items.map(a => ({
+        id: a.id,
         name: a.name || 'Desconocido',
         artist: a.artists ? a.artists.map(art => art.name).join(', ') : 'Desconocido',
         image: a.images && a.images[0] ? a.images[0].url : null,
@@ -97,6 +99,7 @@ export default async function handler(req, res) {
 
     const artistData = data.artists.items[0];
     return res.status(200).json({
+      id: artistData.id,
       name: artistData.name,
       url: artistData.external_urls ? artistData.external_urls.spotify : '',
       image: artistData.images && artistData.images[0] ? artistData.images[0].url : null
