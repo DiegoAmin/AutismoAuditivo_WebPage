@@ -7,7 +7,7 @@ Read [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), a
 
 ## Working agreement
 - Inspect the actual repository and environment before implementation. Report facts separately from assumptions.
-- Prefer simple, maintainable solutions. React/Vite is the baseline; Next.js + TypeScript is the preferred candidate, conditional on a migration assessment. Do not migrate blindly or introduce a new database without justification.
+- Prefer simple, maintainable solutions. React + Vite with incremental TypeScript is the approved architecture. Type new contracts and modules first, keep compatible JSX where it works, and revisit Next.js only when concrete server-rendering or backend needs justify it.
 - Retain Firebase Auth, Firestore, and Vercel unless verified constraints make them impractical. Do not access production data unnecessarily.
 - Keep the original community capabilities and data; do not remove, reset, overwrite, or destructively migrate them. Use additive changes and backward-compatible reads where possible. Never write to production as part of tests.
 - Do not expose credentials, member emails, tokens, or private notes. Do not commit .env files. Validate server-side authorization or Firestore rules for ownership/admin access; a frontend check is not sufficient.

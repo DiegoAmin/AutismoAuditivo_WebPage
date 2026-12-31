@@ -1,6 +1,6 @@
 # Voyager Musique v2.0 — Product specification
 
-Status: approved product direction; detailed implementation scope is proposed. Baseline reviewed: master commit 63d80ea926b84b2b9a674afb212a61167b75526a, 2026-11-19.
+Status: approved product direction; Foundation approved with React + Vite and incremental TypeScript. Subsequent phases follow ROADMAP.md. Baseline reviewed: master commit 63d80ea926b84b2b9a674afb212a61167b75526a, 2026-11-19.
 
 ## Identity and purpose
 Voyager Musique is the product (display brand: musique.). Autismo Auditivo is the existing community inside it. Every authenticated member receives their own personal space; its private data is not automatically exposed to other members. Personal Voyager integration is a later optional extension, not a dependency for other users. Primary visual theme: After Hours; Midnight Honey and Damson Haze are freely selectable.

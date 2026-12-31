@@ -2,8 +2,9 @@ import React, { useState, useEffect } from "react";
 import { updateProfile } from "firebase/auth";
 import { doc, setDoc, getDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
+import { AtmosphereSettings } from "../components/AtmosphereSettings.jsx";
+import { useAuth } from "../context/useAuth.js";
+import { motion as Motion, AnimatePresence, Reorder } from "framer-motion";
 
 export const Profile = () => {
   const { user } = useAuth();
@@ -147,7 +148,7 @@ export const Profile = () => {
   if (!user || isLoading) return <div style={{ textAlign: "center", padding: "3rem", color: "var(--text-muted)" }}>Cargando perfil...</div>;
 
   return (
-    <motion.main 
+    <Motion.main
       className="page-container" 
       style={{ maxWidth: "760px", margin: "0 auto" }}
       initial={{ opacity: 0 }}
@@ -173,7 +174,9 @@ export const Profile = () => {
           <span style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>{user.email}</span>
         </div>
 
-        <form onSubmit={handleSave}>
+      <AtmosphereSettings />
+
+      <form onSubmit={handleSave}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "2rem" }}>
             <div>
               <label style={{ display: "block", marginBottom: "0.5rem", fontSize: "0.85rem", fontWeight: 600 }}>Nombre de Usuario</label>
@@ -212,14 +215,14 @@ export const Profile = () => {
                 <input type="text" className="input-field" placeholder="Busca tu himno en Spotify..." value={showcaseQuery} onChange={(e) => setShowcaseQuery(e.target.value)} style={{ width: "100%" }} />
                 <AnimatePresence>
                   {showcaseResults.length > 0 && (
-                    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+                    <Motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {showcaseResults.map((t, idx) => (
                         <div key={idx} onClick={() => { setShowcaseTrack(t); setShowcaseQuery(""); setShowcaseResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                           {t.image && <img src={t.image} alt="" style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} />}
                           <div style={{ fontSize: "0.85rem" }}><strong>{t.name}</strong> <span style={{ color: "var(--text-muted)" }}>({t.artist})</span></div>
                         </div>
                       ))}
-                    </motion.div>
+                    </Motion.div>
                   )}
                 </AnimatePresence>
               </div>
@@ -334,13 +337,13 @@ export const Profile = () => {
             </Reorder.Group>
           </div>
 
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isSaving} className="btn" style={{ width: "100%", backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 800, padding: "1rem", borderRadius: "999px" }}>
+          <Motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isSaving} className="btn" style={{ width: "100%", backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 800, padding: "1rem", borderRadius: "999px" }}>
             {isSaving ? "Guardando en la nube..." : "Guardar Perfil"}
-          </motion.button>
+          </Motion.button>
 
           {message && <p style={{ textAlign: "center", marginTop: "1rem", color: "var(--accent-green)", fontWeight: 700 }}>{message}</p>}
         </form>
       </section>
-    </motion.main>
+    </Motion.main>
   );
 };

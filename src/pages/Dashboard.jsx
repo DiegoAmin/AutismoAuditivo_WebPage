@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from "react";
 import { doc, onSnapshot, setDoc, collection } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.js";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 import { FastAverageColor } from "fast-average-color";
 
 export const Dashboard = () => {
   const { user } = useAuth();
   const [currentArtist, setCurrentArtist] = useState(null);
-  const [userProgress, setUserProgress] = useState("por_escuchar");
   const [progressMap, setProgressMap] = useState({});
   const [usersData, setUsersData] = useState({});
-  const [glowColor, setGlowColor] = useState("rgba(29, 185, 84, 0.12)");
+  const [glowColor, setGlowColor] = useState(null);
+  const artistImage = currentArtist?.spotifyImage;
 
   // 1. Suscripciones en tiempo real a Firestore
   useEffect(() => {
@@ -45,52 +45,40 @@ export const Dashboard = () => {
     };
   }, [user]);
 
-  // 2. Sincronizar el progreso personal del usuario activo
+  const myProgress = progressMap[user?.uid];
+  const userProgress = myProgress?.artistName === currentArtist?.name
+    ? myProgress?.status || "por_escuchar"
+    : "por_escuchar";
+
   useEffect(() => {
-    if (!user || !currentArtist?.name) return;
-    const myDoc = progressMap[user.uid];
-    if (myDoc && myDoc.artistName === currentArtist.name) {
-      setUserProgress(myDoc.status);
-    } else {
-      setUserProgress("por_escuchar");
-    }
-  }, [progressMap, currentArtist?.name, user]);
-
-  // 3. Extracción de color dominante (FastAverageColor)
-  useEffect(() => {
-    if (currentArtist && currentArtist.spotifyImage) {
-      const fac = new FastAverageColor();
-      const img = new Image();
-      img.crossOrigin = "Anonymous";
-      img.src = currentArtist.spotifyImage;
-
-      img.onload = () => {
-        try {
-          const color = fac.getColor(img);
-          document.body.style.backgroundImage = `radial-gradient(ellipse 90% 60% at 50% -10%, rgba(${color.value[0]}, ${color.value[1]}, ${color.value[2]}, 0.12), transparent)`;
-          setGlowColor(`rgba(${color.value[0]}, ${color.value[1]}, ${color.value[2]}, 0.35)`);
-          fac.destroy();
-        } catch (e) {
-          console.error("Error extrayendo color:", e);
-        }
-      };
-    }
-
-    return () => {
-      document.body.style.backgroundImage = "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(29, 185, 84, 0.08), transparent)";
+    if (!artistImage) return;
+    const fac = new FastAverageColor();
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      try {
+        const [red, green, blue] = fac.getColor(image).value;
+        setGlowColor({ image: artistImage, value: `rgba(${red}, ${green}, ${blue}, 0.28)` });
+      } catch (error) {
+        console.error("Error extrayendo color:", error);
+      }
     };
-  }, [currentArtist?.spotifyImage]);
+    image.src = artistImage;
+    return () => {
+      image.onload = null;
+      fac.destroy();
+    };
+  }, [artistImage]);
 
   const handleUpdateProgress = async (status) => {
     if (!user || !currentArtist?.name) return;
     try {
       await setDoc(doc(db, "progress", user.uid), {
         displayName: user.displayName || "Usuario",
-        status: status,
+        status,
         artistName: currentArtist.name,
         updatedAt: new Date()
       });
-      setUserProgress(status);
     } catch (error) {
       console.error("Error al actualizar progreso:", error);
     }
@@ -99,9 +87,9 @@ export const Dashboard = () => {
   const isArtistValid = currentArtist && currentArtist.name;
 
   const statusMeta = {
-    por_escuchar: { label: "Pendiente", color: "var(--accent-red)", bg: "rgba(239, 68, 68, 0.12)" },
-    escuchando: { label: "En progreso", color: "var(--accent-amber)", bg: "rgba(245, 158, 11, 0.12)" },
-    terminado: { label: "Completado", color: "var(--accent-green)", bg: "rgba(29, 185, 84, 0.12)" }
+    por_escuchar: { label: "Pendiente", color: "var(--accent-red)", bg: "rgba(239, 68, 68, 0.08)" },
+    escuchando: { label: "En progreso", color: "var(--accent-amber)", bg: "rgba(245, 158, 11, 0.08)" },
+    terminado: { label: "Completado", color: "var(--accent-green)", bg: "rgba(29, 185, 84, 0.08)" }
   };
 
   // 4. Mapeo del grupo: todos los registrados aparecen; si no han votado, caen en 'por_escuchar'
@@ -133,30 +121,30 @@ export const Dashboard = () => {
   };
 
   return (
-    <motion.main
+    <Motion.main
       className="page-container"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <motion.div variants={itemVariants} initial="hidden" animate="show" style={{ marginBottom: "1.75rem", textAlign: "left" }}>
+      <Motion.div variants={itemVariants} initial="hidden" animate="show" style={{ marginBottom: "1.75rem", textAlign: "left" }}>
         <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>
           Panel de seguimiento
         </p>
         <h1 className="page-title">Artista Seleccionado</h1>
-      </motion.div>
+      </Motion.div>
 
       {!isArtistValid ? (
-        <motion.div variants={itemVariants} initial="hidden" animate="show" className="card" style={{ textAlign: "center", padding: "3.5rem 1.5rem" }}>
+        <Motion.div variants={itemVariants} initial="hidden" animate="show" className="card" style={{ textAlign: "center", padding: "3.5rem 1.5rem" }}>
           <p style={{ color: "var(--text-muted)", fontSize: "1.05rem" }}>
             Aún no hay artista seleccionado. Dirígete a la Ruleta para iniciar la selección.
           </p>
-        </motion.div>
+        </Motion.div>
       ) : (
-        <motion.div variants={containerVariants} initial="hidden" animate="show">
+        <Motion.div variants={containerVariants} initial="hidden" animate="show">
           {/* TARJETA DEL ARTISTA */}
-          <motion.section variants={itemVariants} className="card" style={{ textAlign: "center", position: "relative", overflow: "hidden" }}>
+          <Motion.section variants={itemVariants} className="card" style={{ textAlign: "center", position: "relative", overflow: "hidden" }}>
             {/* Resplandor reactivo */}
             <div
               style={{
@@ -166,7 +154,7 @@ export const Dashboard = () => {
                 transform: "translate(-50%, -50%)",
                 width: "180px",
                 height: "180px",
-                background: glowColor,
+                background: glowColor?.image === artistImage ? glowColor?.value : "var(--gradient-glow)",
                 filter: "blur(50px)",
                 borderRadius: "50%",
                 zIndex: 0,
@@ -194,7 +182,7 @@ export const Dashboard = () => {
             </div>
 
             {currentArtist.spotifyImage && (
-              <motion.div
+              <Motion.div
                 whileHover={{ scale: 1.05 }}
                 transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 style={{ marginBottom: "1.25rem", position: "relative", zIndex: 1, display: "inline-block" }}
@@ -211,12 +199,12 @@ export const Dashboard = () => {
                     boxShadow: "0 12px 30px rgba(0,0,0,0.6)"
                   }}
                 />
-              </motion.div>
+              </Motion.div>
             )}
 
             <h2 className="artist-hero-name" style={{ position: "relative", zIndex: 1 }}>{currentArtist.name}</h2>
 
-            <motion.a
+            <Motion.a
               whileHover={{ scale: 1.05, filter: "brightness(1.1)" }}
               whileTap={{ scale: 0.95 }}
               href={currentArtist.spotifyUrl || `https://open.spotify.com/search/${encodeURIComponent(currentArtist.name)}/artists`}
@@ -238,11 +226,11 @@ export const Dashboard = () => {
                 <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
               </svg>
               Abrir en Spotify
-            </motion.a>
-          </motion.section>
+            </Motion.a>
+          </Motion.section>
 
           {/* ESTADO PERSONAL Y DEL GRUPO */}
-          <motion.section variants={itemVariants} className="card" style={{ marginTop: "1.5rem" }}>
+          <Motion.section variants={itemVariants} className="card" style={{ marginTop: "1.5rem" }}>
             <h3 style={{ fontSize: "1.05rem", fontWeight: 600, marginBottom: "0.25rem" }}>Estado personal</h3>
             <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Actualiza tu avance semanal con este artista</p>
 
@@ -250,7 +238,7 @@ export const Dashboard = () => {
               {Object.entries(statusMeta).map(([key, meta]) => {
                 const isSelected = userProgress === key;
                 return (
-                  <motion.button
+                  <Motion.button
                     whileTap={{ scale: 0.95 }}
                     key={key}
                     onClick={() => handleUpdateProgress(key)}
@@ -265,7 +253,7 @@ export const Dashboard = () => {
                   >
                     <span className="dot" style={{ backgroundColor: meta.color }} />
                     {meta.label}
-                  </motion.button>
+                  </Motion.button>
                 );
               })}
             </div>
@@ -278,7 +266,7 @@ export const Dashboard = () => {
               {allGroupMembers.length === 0 ? (
                 <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Sin registros para esta semana.</p>
               ) : (
-                <motion.ul
+                <Motion.ul
                   variants={containerVariants}
                   initial="hidden"
                   animate="show"
@@ -289,7 +277,7 @@ export const Dashboard = () => {
                       const meta = statusMeta[member.status] || statusMeta.por_escuchar;
 
                       return (
-                        <motion.li
+                        <Motion.li
                           key={member.id}
                           variants={itemVariants}
                           layout
@@ -363,16 +351,16 @@ export const Dashboard = () => {
                             <span className="dot" style={{ backgroundColor: meta.color }} />
                             {meta.label}
                           </span>
-                        </motion.li>
+                        </Motion.li>
                       );
                     })}
                   </AnimatePresence>
-                </motion.ul>
+                </Motion.ul>
               )}
             </div>
-          </motion.section>
-        </motion.div>
+          </Motion.section>
+        </Motion.div>
       )}
-    </motion.main>
+    </Motion.main>
   );
 };

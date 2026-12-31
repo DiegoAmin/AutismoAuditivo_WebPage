@@ -27,3 +27,10 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Local Firebase emulators and environment
+firebase-debug.log*
+firestore-debug.log*
+.env
+.env.*
+!.env.example

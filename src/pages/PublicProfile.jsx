@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { FastAverageColor } from "fast-average-color";
 
 export const PublicProfile = () => {
@@ -14,9 +14,6 @@ export const PublicProfile = () => {
   const [hoveredTrackIndex, setHoveredTrackIndex] = useState(null);
   const [hoveredAlbumIndex, setHoveredAlbumIndex] = useState(null);
   
-  // Estado para el color reactivo del BANGER
-  const [glowColor, setGlowColor] = useState("rgba(245, 158, 11, 1)");
-  const [glowBg, setGlowBg] = useState("rgba(245, 158, 11, 0.12)");
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -40,33 +37,31 @@ export const PublicProfile = () => {
   const topAlbums = profile?.topAlbums || [];
 
   // Extracción del color dominante del BANGER
+  const [artworkGlow, setArtworkGlow] = useState(null);
+  const glowColor = "var(--accent)";
+  const showcaseImage = showcaseTrack?.image;
   useEffect(() => {
-    if (showcaseTrack && showcaseTrack.image) {
-      const fac = new FastAverageColor();
-      const img = new Image();
-      img.crossOrigin = "Anonymous";
-      img.src = showcaseTrack.image;
-
-      img.onload = () => {
-        try {
-          const color = fac.getColor(img);
-          const [r, g, b] = color.value;
-          
-          document.body.style.backgroundImage = `radial-gradient(ellipse 95% 65% at 50% -10%, rgba(${r}, ${g}, ${b}, 0.16), transparent)`;
-          setGlowColor(`rgb(${r}, ${g}, ${b})`);
-          setGlowBg(`rgba(${r}, ${g}, ${b}, 0.15)`);
-          
-          fac.destroy();
-        } catch (e) {
-          console.error("Error al extraer color de la rola:", e);
-        }
-      };
-    }
-
-    return () => {
-      document.body.style.backgroundImage = "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(29, 185, 84, 0.08), transparent)";
+    if (!showcaseImage) return;
+    const fac = new FastAverageColor();
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      try {
+        const [red, green, blue] = fac.getColor(image).value;
+        setArtworkGlow({ image: showcaseImage, color: `rgba(${red}, ${green}, ${blue}, 0.28)` });
+      } catch (error) {
+        console.error("Error extrayendo color:", error);
+      }
     };
-  }, [showcaseTrack?.image]);
+    image.src = showcaseImage;
+    return () => {
+      image.onload = null;
+      fac.destroy();
+    };
+  }, [showcaseImage]);
+  const glowBg = artworkGlow?.image === showcaseImage
+    ? artworkGlow?.color || "var(--gradient-glow)"
+    : "var(--gradient-glow)";
 
   if (loading) return <div style={{ textAlign: "center", padding: "4rem", color: "var(--text-muted)" }}>Buscando en la base de datos... 👽</div>;
 
@@ -88,7 +83,7 @@ export const PublicProfile = () => {
         {items.map((item, idx) => {
           const isHovered = hoveredIndex === idx;
           return (
-            <motion.article
+            <Motion.article
               key={idx}
               whileHover={{ y: -6 }}
               style={{
@@ -142,7 +137,7 @@ export const PublicProfile = () => {
                   </a>
                 )}
               </div>
-            </motion.article>
+            </Motion.article>
           );
         })}
       </div>
@@ -150,7 +145,7 @@ export const PublicProfile = () => {
   };
 
   return (
-    <motion.main 
+    <Motion.main
       className="page-container" 
       style={{ maxWidth: "1050px", margin: "0 auto" }}
       initial={{ opacity: 0 }}
@@ -189,7 +184,7 @@ export const PublicProfile = () => {
           
           {/* CABECERA (AVATAR Y NOMBRE) */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "2.5rem" }}>
-            <div style={{ width: "120px", height: "120px", borderRadius: "50%", backgroundColor: "var(--bg-elevated)", border: `3px solid ${glowColor}`, overflow: "hidden", marginBottom: "1.25rem", boxShadow: `0 10px 30px ${glowBg}` }}>
+            <div style={{ width: "120px", height: "120px", borderRadius: "50%", backgroundColor: "var(--bg-elevated)", border: `3px solid ${glowBg}`, overflow: "hidden", marginBottom: "1.25rem", boxShadow: `0 10px 30px ${glowBg}` }}>
               <img 
                 src={profile.photoURL || `https://ui-avatars.com/api/?name=${profile.username || "User"}&background=1c1c21&color=fafafa`} 
                 alt="Avatar" 
@@ -202,12 +197,12 @@ export const PublicProfile = () => {
 
           {/* SHOWCASE TRACK DESTACADO (BANGER) */}
           {showcaseTrack && (
-            <motion.div 
+            <Motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               style={{
                 background: `linear-gradient(135deg, ${glowBg} 0%, rgba(18, 18, 23, 0.95) 100%)`,
-                border: `1px solid ${glowColor}`,
+                border: `1px solid ${glowBg}`,
                 borderRadius: "20px",
                 padding: "1.25rem",
                 marginBottom: "3rem",
@@ -239,7 +234,7 @@ export const PublicProfile = () => {
                     {/* Barras de Ecualizador (Framer Motion) */}
                     <div style={{ display: "flex", gap: "2px", alignItems: "flex-end", height: "10px" }}>
                       {[1, 2, 3, 4].map((i) => (
-                        <motion.div
+                        <Motion.div
                           key={i}
                           animate={{ height: ["30%", "100%", "40%", "80%", "30%"] }}
                           transition={{ repeat: Infinity, duration: 0.7 + (i * 0.15), ease: "linear" }}
@@ -275,7 +270,7 @@ export const PublicProfile = () => {
                   Escuchar en Spotify
                 </a>
               )}
-            </motion.div>
+            </Motion.div>
           )}
 
           {/* PARRILLAS */}
@@ -291,6 +286,6 @@ export const PublicProfile = () => {
 
         </div>
       </section>
-    </motion.main>
+    </Motion.main>
   );
 };

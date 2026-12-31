@@ -1,23 +1,16 @@
-import React, { useEffect } from "react";
+import { useState } from "react";
 import { signInWithPopup } from "firebase/auth";
-import { auth, googleProvider } from "../firebase/config.js";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
+import { auth, googleProvider, useEmulators } from "../firebase/config.js";
 
 export const Landing = () => {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (user) {
-      navigate("/dashboard");
-    }
-  }, [user, navigate]);
+  const [signInError, setSignInError] = useState(false);
 
   const handleGoogleSignIn = async () => {
+    setSignInError(false);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
+      setSignInError(true);
       console.error("Error al iniciar sesión con Google:", error);
     }
   };
@@ -75,7 +68,7 @@ export const Landing = () => {
           letterSpacing: "-0.03em",
           marginBottom: "0.6rem"
         }}>
-          Autismo Auditivo
+          musique.
         </h1>
 
         <p style={{
@@ -108,6 +101,8 @@ export const Landing = () => {
           </svg>
           Continuar con Google
         </button>
+        {useEmulators && <p className="route-status" style={{ padding: "0.8rem 0 0" }}>Entorno de prueba. Usa una cuenta ficticia.</p>}
+        {signInError && <p className="muted" role="alert">No se pudo iniciar sesión. Inténtalo de nuevo.</p>}
       </section>
     </main>
   );

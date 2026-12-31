@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Demo fixtures. Existing collections may be read by synthetic members.
+    // Preferences store one approved atmosphere under the owner's UID.
+    // Progress stores the current artist name and one legacy listening status.
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validAppearance() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['atmosphere'])
+        && data.atmosphere in ['after-hours', 'midnight-honey', 'damson-haze'];
+    }
+
+    function validProgress() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['artistName', 'displayName', 'status', 'updatedAt'])
+        && data.artistName is string && data.artistName.size() > 0
+        && data.displayName is string
+        && data.status in ['por_escuchar', 'escuchando', 'terminado']
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid}/preferences/appearance {
+      allow get: if owns(uid);
+      allow create, update: if owns(uid) && validAppearance();
+    }
+
+    match /progress/{uid} {
+      allow read: if signedIn();
+      allow create, update: if owns(uid) && validProgress();
+    }
+
+    match /{collection}/{id} {
+      allow read: if signedIn()
+        && collection in ['users', 'artists', 'globals', 'reviews', 'recommendations'];
+    }
+  }
+}

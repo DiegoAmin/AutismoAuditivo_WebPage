@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.js";
 import EmojiPicker from "emoji-picker-react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 
 const VIBE_TAGS = [
   { id: "obra_maestra", label: "Obra maestra", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.15)" },
@@ -133,7 +133,7 @@ export const Recommendations = () => {
   };
 
   return (
-    <motion.main 
+    <Motion.main
       className="page-container" 
       style={{ maxWidth: "1050px" }}
       initial={{ opacity: 0 }}
@@ -141,13 +141,13 @@ export const Recommendations = () => {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ marginBottom: "1.75rem" }}>
+      <Motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ marginBottom: "1.75rem" }}>
         <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>Comunidad Libre</p>
         <h1 className="page-title" style={{ marginBottom: "0.25rem" }}>Muro de Joyitas</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Recomienda un álbum o una rola que traigas clavada en la cabeza.</p>
-      </motion.div>
+      </Motion.div>
 
-      <motion.section initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.1 }} className="card" style={{ marginBottom: "2.25rem" }}>
+      <Motion.section initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.1 }} className="card" style={{ marginBottom: "2.25rem" }}>
         <form onSubmit={handleSubmit}>
           <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
             <button type="button" onClick={() => { setRecType("album"); setSelectedItem(null); setSearchQuery(""); }} className="btn" style={{ flex: 1, backgroundColor: recType === "album" ? "var(--text-main)" : "var(--bg-main)", color: recType === "album" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", fontWeight: 700 }}>
@@ -161,7 +161,7 @@ export const Recommendations = () => {
           <div style={{ marginBottom: "1.25rem" }}>
             <AnimatePresence mode="wait">
               {selectedItem ? (
-                <motion.div key="selected" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-elevated)", border: "1px solid var(--accent-green)", padding: "0.75rem 1rem", borderRadius: "10px" }}>
+                <Motion.div key="selected" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-elevated)", border: "1px solid var(--accent-green)", padding: "0.75rem 1rem", borderRadius: "10px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
                     {selectedItem.image && <img src={selectedItem.image} alt="" style={{ width: "48px", height: "48px", borderRadius: "6px", objectFit: "cover" }} />}
                     <div>
@@ -171,21 +171,21 @@ export const Recommendations = () => {
                     </div>
                   </div>
                   <button type="button" onClick={() => setSelectedItem(null)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontWeight: 600, fontSize: "0.85rem" }}>Cambiar</button>
-                </motion.div>
+                </Motion.div>
               ) : (
-                <motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "relative" }}>
+                <Motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "relative" }}>
                   <input type="text" className="input-field" placeholder={recType === "album" ? "Busca el álbum en Spotify..." : "Busca la canción en Spotify..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%" }} />
                   {searchResults.length > 0 && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+                    <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 30, marginTop: "4px", maxHeight: "220px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                       {searchResults.map((item, idx) => (
                         <div key={idx} onClick={() => { setSelectedItem(item); setSearchQuery(""); setSearchResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                           {item.image && <img src={item.image} alt="" style={{ width: "36px", height: "36px", borderRadius: "4px", objectFit: "cover" }} />}
                           <div style={{ fontSize: "0.85rem" }}><strong>{item.name}</strong> <span style={{ color: "var(--text-muted)" }}>— {item.artist}</span></div>
                         </div>
                       ))}
-                    </motion.div>
+                    </Motion.div>
                   )}
-                </motion.div>
+                </Motion.div>
               )}
             </AnimatePresence>
           </div>
@@ -204,24 +204,24 @@ export const Recommendations = () => {
               {VIBE_TAGS.map(t => {
                 const isSelected = selectedTag === t.id;
                 return (
-                  <motion.button whileTap={{ scale: 0.95 }} key={t.id} type="button" onClick={() => setSelectedTag(t.id)} style={{ background: isSelected ? t.bg : "var(--bg-main)", border: `1px solid ${isSelected ? t.color : "var(--border)"}`, color: isSelected ? t.color : "var(--text-muted)", padding: "0.4rem 0.85rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s" }}>
+                  <Motion.button whileTap={{ scale: 0.95 }} key={t.id} type="button" onClick={() => setSelectedTag(t.id)} style={{ background: isSelected ? t.bg : "var(--bg-main)", border: `1px solid ${isSelected ? t.color : "var(--border)"}`, color: isSelected ? t.color : "var(--text-muted)", padding: "0.4rem 0.85rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s" }}>
                     {t.label}
-                  </motion.button>
+                  </Motion.button>
                 );
               })}
             </div>
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <motion.button whileHover={{ scale: 1.02, filter: "brightness(1.1)" }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || !selectedItem || !pitch.trim()} className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 700, padding: "0.75rem 1.5rem", boxShadow: "0 8px 24px rgba(30, 215, 96, 0.2)" }}>
+            <Motion.button whileHover={{ scale: 1.02, filter: "brightness(1.1)" }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || !selectedItem || !pitch.trim()} className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", fontWeight: 700, padding: "0.75rem 1.5rem", boxShadow: "0 8px 24px rgba(30, 215, 96, 0.2)" }}>
               {isSubmitting ? "Subiendo al muro..." : "Colgar en el Muro"}
-            </motion.button>
+            </Motion.button>
           </div>
         </form>
-      </motion.section>
+      </Motion.section>
 
       {/* FILTROS Y PARRILLA */}
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.5rem", alignItems: "center" }}>
+      <Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.5rem", alignItems: "center" }}>
         <button type="button" onClick={() => setActiveFilter("all")} style={{ background: activeFilter === "all" ? "var(--text-main)" : "var(--bg-card)", color: activeFilter === "all" ? "#09090b" : "var(--text-muted)", border: "1px solid var(--border)", padding: "0.35rem 0.9rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 700, cursor: "pointer" }}>
           Todas ({recommendations.length})
         </button>
@@ -230,12 +230,12 @@ export const Recommendations = () => {
             {t.label}
           </button>
         ))}
-      </motion.div>
+      </Motion.div>
 
       {filteredRecs.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "3.5rem" }}><p style={{ color: "var(--text-muted)" }}>Aún no hay recomendaciones en esta categoría.</p></div>
       ) : (
-        <motion.div variants={containerVariants} initial="hidden" animate="show" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "1.35rem" }}>
+        <Motion.div variants={containerVariants} initial="hidden" animate="show" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "1.35rem" }}>
           <AnimatePresence>
             {filteredRecs.map(rec => {
               const tagObj = VIBE_TAGS.find(t => t.id === rec.tag) || VIBE_TAGS[0];
@@ -247,7 +247,7 @@ export const Recommendations = () => {
               const isPickingEmoji = emojiPickerRecId === rec.id;
 
               return (
-                <motion.article
+                <Motion.article
                   key={rec.id}
                   layout
                   variants={cardVariants}
@@ -270,15 +270,15 @@ export const Recommendations = () => {
 
                     <AnimatePresence>
                       {isHovered && (
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} style={{ position: "absolute", inset: 0, background: "rgba(9, 9, 11, 0.86)", backdropFilter: "blur(6px)", padding: "1.25rem", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", zIndex: 3 }}>
+                        <Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} style={{ position: "absolute", inset: 0, background: "rgba(9, 9, 11, 0.86)", backdropFilter: "blur(6px)", padding: "1.25rem", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", zIndex: 3 }}>
                           <p style={{ fontSize: "0.88rem", lineHeight: 1.45, color: "#f4f4f5", marginBottom: "1rem", fontStyle: "italic" }}>"{rec.pitch}"</p>
                           {rec.spotifyUrl && (
-                            <motion.a whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} href={rec.spotifyUrl} target="_blank" rel="noopener noreferrer" className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", padding: "0.5rem 1rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                            <Motion.a whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} href={rec.spotifyUrl} target="_blank" rel="noopener noreferrer" className="btn" style={{ backgroundColor: "var(--accent-green)", color: "#000", padding: "0.5rem 1rem", borderRadius: "999px", fontSize: "0.8rem", fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
                               Escuchar
-                            </motion.a>
+                            </Motion.a>
                           )}
-                        </motion.div>
+                        </Motion.div>
                       )}
                     </AnimatePresence>
                   </div>
@@ -307,29 +307,29 @@ export const Recommendations = () => {
                         const hasReacted = usersArray.includes(user?.uid);
                         const reactorsNames = usersArray.map(uid => usersData[uid]?.username || "Usuario").join(", ");
                         return (
-                          <motion.button whileTap={{ scale: 0.9 }} key={emoji} type="button" title={reactorsNames} onClick={() => handleReaction(rec.id, { emoji }, reactions)} style={{ background: hasReacted ? "var(--bg-elevated)" : "var(--bg-main)", border: `1px solid ${hasReacted ? "var(--accent-blue)" : "var(--border)"}`, borderRadius: "20px", padding: "0.15rem 0.5rem", fontSize: "0.75rem", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.25rem", color: "var(--text-main)" }}>
+                          <Motion.button whileTap={{ scale: 0.9 }} key={emoji} type="button" title={reactorsNames} onClick={() => handleReaction(rec.id, { emoji }, reactions)} style={{ background: hasReacted ? "var(--bg-elevated)" : "var(--bg-main)", border: `1px solid ${hasReacted ? "var(--accent-blue)" : "var(--border)"}`, borderRadius: "20px", padding: "0.15rem 0.5rem", fontSize: "0.75rem", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.25rem", color: "var(--text-main)" }}>
                             <span>{emoji}</span><span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600 }}>{usersArray.length}</span>
-                          </motion.button>
+                          </Motion.button>
                         );
                       })}
                       <div style={{ position: "relative", display: "inline-block" }}>
-                        <motion.button whileTap={{ scale: 0.9 }} type="button" onClick={() => setEmojiPickerRecId(isPickingEmoji ? null : rec.id)} style={{ background: "var(--bg-main)", border: "1px dashed var(--border)", borderRadius: "20px", padding: "0.15rem 0.5rem", fontSize: "0.75rem", cursor: "pointer", color: "var(--text-muted)" }}>+ 😊</motion.button>
+                        <Motion.button whileTap={{ scale: 0.9 }} type="button" onClick={() => setEmojiPickerRecId(isPickingEmoji ? null : rec.id)} style={{ background: "var(--bg-main)", border: "1px dashed var(--border)", borderRadius: "20px", padding: "0.15rem 0.5rem", fontSize: "0.75rem", cursor: "pointer", color: "var(--text-muted)" }}>+ 😊</Motion.button>
                         <AnimatePresence>
                           {isPickingEmoji && (
-                            <motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} style={{ position: "absolute", bottom: "130%", left: 0, zIndex: 60, boxShadow: "0 10px 25px rgba(0,0,0,0.7)" }}>
+                            <Motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} style={{ position: "absolute", bottom: "130%", left: 0, zIndex: 60, boxShadow: "0 10px 25px rgba(0,0,0,0.7)" }}>
                               <EmojiPicker theme="dark" onEmojiClick={(emojiData) => handleReaction(rec.id, emojiData, reactions)} width={280} height={340} />
-                            </motion.div>
+                            </Motion.div>
                           )}
                         </AnimatePresence>
                       </div>
                     </div>
                   </div>
-                </motion.article>
+                </Motion.article>
               );
             })}
           </AnimatePresence>
-        </motion.div>
+        </Motion.div>
       )}
-    </motion.main>
+    </Motion.main>
   );
 };

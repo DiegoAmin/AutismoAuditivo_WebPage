@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { doc, onSnapshot, collection, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.js";
 import EmojiPicker from "emoji-picker-react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 
 const StarIcon = ({ filled, size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -58,21 +58,18 @@ export const Reviews = () => {
     .filter(r => r.artistName === currentArtist?.name)
     .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
 
-  useEffect(() => {
-    if (!user || !currentArtist?.name) return;
-    const myReview = artistReviews.find(r => r.userId === user.uid);
-    if (myReview) {
-      setRating(myReview.rating);
-      setComment(myReview.comment || "");
-      setFavoriteTracks(myReview.favoriteTracks || []);
-      setFavoriteAlbum(myReview.favoriteAlbum || null);
-    } else {
-      setRating(0);
-      setComment("");
-      setFavoriteTracks([]);
-      setFavoriteAlbum(null);
-    }
-  }, [currentArtist?.name, user, reviews.length]);
+  // Include review identity to load the initial snapshot without overwriting a draft
+  // when another member reacts or comments on the same review.
+  const myReview = artistReviews.find(review => review.userId === user?.uid);
+  const [loadedDraft, setLoadedDraft] = useState(null);
+  const draftKey = JSON.stringify([user?.uid, currentArtist?.name, myReview?.id]);
+  if (draftKey !== loadedDraft) {
+    setLoadedDraft(draftKey);
+    setRating(myReview?.rating || 0);
+    setComment(myReview?.comment || "");
+    setFavoriteTracks(myReview?.favoriteTracks || []);
+    setFavoriteAlbum(myReview?.favoriteAlbum || null);
+  }
 
   useEffect(() => {
     if (!trackQuery.trim() || trackQuery.length < 2) { setTrackResults([]); return; }
@@ -201,7 +198,7 @@ export const Reviews = () => {
   };
 
   return (
-    <motion.main
+    <Motion.main
       className="page-container"
       style={{ maxWidth: "900px" }}
       initial={{ opacity: 0 }}
@@ -209,25 +206,25 @@ export const Reviews = () => {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "1rem", marginBottom: "1.75rem" }}>
+      <Motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "1rem", marginBottom: "1.75rem" }}>
         <div>
           <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>Foro de discusión</p>
           <h1 className="page-title" style={{ marginBottom: 0 }}>{isArtistValid ? `Opiniones: ${currentArtist.name}` : "Opiniones"}</h1>
         </div>
         {averageRating && (
-          <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ display: "flex", alignItems: "center", gap: "0.6rem", backgroundColor: "var(--bg-card)", border: "1px solid var(--border)", padding: "0.5rem 1rem", borderRadius: "12px", boxShadow: "0 8px 20px rgba(0,0,0,0.3)" }}>
+          <Motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ display: "flex", alignItems: "center", gap: "0.6rem", backgroundColor: "var(--bg-card)", border: "1px solid var(--border)", padding: "0.5rem 1rem", borderRadius: "12px", boxShadow: "0 8px 20px rgba(0,0,0,0.3)" }}>
             <span style={{ color: "var(--accent-amber)" }}><StarIcon filled={true} size={20} /></span>
             <span style={{ fontSize: "1.25rem", fontWeight: 800 }}>{averageRating}</span>
             <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>({artistReviews.length})</span>
-          </motion.div>
+          </Motion.div>
         )}
-      </motion.div>
+      </Motion.div>
 
       {!isArtistValid ? (
         <div className="card" style={{ textAlign: "center", padding: "3.5rem" }}><p style={{ color: "var(--text-muted)" }}>Sin artista activo.</p></div>
       ) : (
         <>
-          <motion.section initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.1 }} className="card" style={{ marginBottom: "2rem" }}>
+          <Motion.section initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.1 }} className="card" style={{ marginBottom: "2rem" }}>
             <form onSubmit={handleSubmit}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1.25rem" }}>
                 <div>
@@ -236,7 +233,7 @@ export const Reviews = () => {
                 </div>
                 <div className="star-rating" onMouseLeave={() => setHoverRating(0)}>
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <motion.button
+                    <Motion.button
                       whileHover={{ scale: 1.2 }}
                       whileTap={{ scale: 0.9 }}
                       key={star}
@@ -246,7 +243,7 @@ export const Reviews = () => {
                       onMouseEnter={() => setHoverRating(star)}
                     >
                       <StarIcon filled={star <= (hoverRating || rating)} size={26} />
-                    </motion.button>
+                    </Motion.button>
                   ))}
                 </div>
               </div>
@@ -260,7 +257,7 @@ export const Reviews = () => {
                   <input type="text" className="input-field" placeholder="Busca una canción en Spotify..." value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)} style={{ width: "100%" }} />
                   <AnimatePresence>
                     {trackResults.length > 0 && (
-                      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+                      <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                         {trackResults.map((t, idx) => (
                           <div key={idx} onClick={() => addTrack(t)} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                             {t.image && <img src={t.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
@@ -269,7 +266,7 @@ export const Reviews = () => {
                             </div>
                           </div>
                         ))}
-                      </motion.div>
+                      </Motion.div>
                     )}
                   </AnimatePresence>
                 </div>
@@ -277,10 +274,10 @@ export const Reviews = () => {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
                   <AnimatePresence>
                     {favoriteTracks.map((t, idx) => (
-                      <motion.div key={idx} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} style={{ display: "flex", alignItems: "center", gap: "0.5rem", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.35rem 0.75rem", borderRadius: "8px", fontSize: "0.85rem" }}>
+                      <Motion.div key={idx} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} style={{ display: "flex", alignItems: "center", gap: "0.5rem", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.35rem 0.75rem", borderRadius: "8px", fontSize: "0.85rem" }}>
                         <span>{idx + 1}. {t.name}</span>
                         <button type="button" onClick={() => removeTrack(idx)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontWeight: "bold" }}>×</button>
-                      </motion.div>
+                      </Motion.div>
                     ))}
                   </AnimatePresence>
                 </div>
@@ -290,26 +287,26 @@ export const Reviews = () => {
               <div style={{ marginBottom: "1.5rem" }}>
                 <h3 style={{ fontSize: "0.95rem", fontWeight: 600, marginBottom: "0.4rem" }}>Tu álbum favorito</h3>
                 {favoriteAlbum ? (
-                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.5rem 0.75rem", borderRadius: "8px" }}>
+                  <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg-main)", border: "1px solid var(--border)", padding: "0.5rem 0.75rem", borderRadius: "8px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.85rem" }}>
                       {favoriteAlbum.image && <img src={favoriteAlbum.image} alt="" style={{ width: "35px", height: "35px", borderRadius: "4px", objectFit: "cover" }} />}
                       <strong>{favoriteAlbum.name}</strong>
                     </div>
                     <button type="button" onClick={() => setFavoriteAlbum(null)} style={{ background: "none", border: "none", color: "var(--accent-red)", cursor: "pointer", fontSize: "0.85rem" }}>Cambiar</button>
-                  </motion.div>
+                  </Motion.div>
                 ) : (
                   <div style={{ position: "relative" }}>
                     <input type="text" className="input-field" placeholder="Busca un álbum en Spotify..." value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} style={{ width: "100%" }} />
                     <AnimatePresence>
                       {albumResults.length > 0 && (
-                        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+                        <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "8px", zIndex: 10, marginTop: "4px", maxHeight: "200px", overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
                           {albumResults.map((a, idx) => (
                             <div key={idx} onClick={() => { setFavoriteAlbum(a); setAlbumQuery(""); setAlbumResults([]); }} style={{ padding: "0.6rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", cursor: "pointer", borderBottom: "1px solid var(--border)" }} onMouseOver={(e) => e.currentTarget.style.background = "var(--bg-elevated)"} onMouseOut={(e) => e.currentTarget.style.background = "transparent"}>
                               {a.image && <img src={a.image} alt="" style={{ width: "30px", height: "30px", borderRadius: "4px", objectFit: "cover" }} />}
                               <div style={{ fontSize: "0.85rem" }}><strong>{a.name}</strong> <span style={{ color: "var(--text-muted)" }}>({a.artist})</span></div>
                             </div>
                           ))}
-                        </motion.div>
+                        </Motion.div>
                       )}
                     </AnimatePresence>
                   </div>
@@ -317,19 +314,19 @@ export const Reviews = () => {
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || rating === 0} className="btn" style={{ backgroundColor: "var(--text-main)", color: "#09090b", fontWeight: 700, padding: "0.75rem 1.5rem" }}>
+                <Motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.95 }} type="submit" disabled={isSubmitting || rating === 0} className="btn" style={{ backgroundColor: "var(--text-main)", color: "#09090b", fontWeight: 700, padding: "0.75rem 1.5rem" }}>
                   {isSubmitting ? "Guardando..." : "Publicar reseña y selecciones"}
-                </motion.button>
+                </Motion.button>
               </div>
             </form>
-          </motion.section>
+          </Motion.section>
 
           <section>
-            <motion.h4 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} style={{ fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: "1rem" }}>
+            <Motion.h4 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} style={{ fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: "1rem" }}>
               Reseñas del grupo ({artistReviews.length})
-            </motion.h4>
+            </Motion.h4>
 
-            <motion.div variants={containerVariants} initial="hidden" animate="show" className="reviews-list">
+            <Motion.div variants={containerVariants} initial="hidden" animate="show" className="reviews-list">
               <AnimatePresence>
                 {artistReviews.map((rev) => {
                   const reactions = rev.reactions || {};
@@ -341,7 +338,7 @@ export const Reviews = () => {
                   const authorPhoto = authorProfile?.photoURL || null;
 
                   return (
-                    <motion.article layout variants={cardVariants} exit={{ opacity: 0, scale: 0.95 }} key={rev.id} className="review-card" style={{ position: "relative" }}>
+                    <Motion.article layout variants={cardVariants} exit={{ opacity: 0, scale: 0.95 }} key={rev.id} className="review-card" style={{ position: "relative" }}>
                       <div className="review-header">
                         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                           <Link to={`/user/${rev.userId}`} style={{ display: "flex", alignItems: "center", gap: "0.75rem", textDecoration: "none", color: "inherit" }}>
@@ -391,7 +388,7 @@ export const Reviews = () => {
                             }).join(", ");
 
                             return (
-                              <motion.button
+                              <Motion.button
                                 whileTap={{ scale: 0.85 }}
                                 key={emoji}
                                 type="button"
@@ -414,17 +411,17 @@ export const Reviews = () => {
                                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600 }}>
                                   {usersArray.length}
                                 </span>
-                              </motion.button>
+                              </Motion.button>
                             );
                           })}
 
                           <div style={{ position: "relative", display: "inline-block" }}>
-                            <motion.button whileTap={{ scale: 0.9 }} type="button" onClick={() => setEmojiPickerReviewId(isPickingEmoji ? null : rev.id)} title="Agregar emoji" style={{ background: "var(--bg-main)", border: "1px dashed var(--border)", borderRadius: "20px", padding: "0.2rem 0.65rem", fontSize: "0.8rem", cursor: "pointer", color: "var(--text-muted)" }}>+ 😊</motion.button>
+                            <Motion.button whileTap={{ scale: 0.9 }} type="button" onClick={() => setEmojiPickerReviewId(isPickingEmoji ? null : rev.id)} title="Agregar emoji" style={{ background: "var(--bg-main)", border: "1px dashed var(--border)", borderRadius: "20px", padding: "0.2rem 0.65rem", fontSize: "0.8rem", cursor: "pointer", color: "var(--text-muted)" }}>+ 😊</Motion.button>
                             <AnimatePresence>
                               {isPickingEmoji && (
-                                <motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} style={{ position: "absolute", bottom: "125%", left: 0, zIndex: 50, boxShadow: "0 10px 25px rgba(0,0,0,0.6)", borderRadius: "12px" }}>
+                                <Motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} style={{ position: "absolute", bottom: "125%", left: 0, zIndex: 50, boxShadow: "0 10px 25px rgba(0,0,0,0.6)", borderRadius: "12px" }}>
                                   <EmojiPicker theme="dark" onEmojiClick={(emojiData) => handleReaction(rev.id, emojiData, reactions)} width={300} height={380} />
-                                </motion.div>
+                                </Motion.div>
                               )}
                             </AnimatePresence>
                           </div>
@@ -438,7 +435,7 @@ export const Reviews = () => {
                       {/* EXPANSIÓN FLUIDA DE COMENTARIOS */}
                       <AnimatePresence>
                         {isReplying && (
-                          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: "hidden" }}>
+                          <Motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: "hidden" }}>
                             <div style={{ marginTop: "1rem", borderTop: "1px dashed var(--border)", paddingTop: "1rem" }}>
                               {commentsList.length > 0 && (
                                 <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", marginBottom: "1rem" }}>
@@ -465,20 +462,20 @@ export const Reviews = () => {
                               )}
                               <div style={{ display: "flex", gap: "0.5rem" }}>
                                 <input type="text" className="input-field" placeholder="Escribe una respuesta..." value={replyText} onChange={(e) => setReplyText(e.target.value)} style={{ flex: 1, fontSize: "0.85rem", padding: "0.5rem 0.75rem" }} onKeyDown={(e) => { if (e.key === "Enter") handleAddComment(rev.id, commentsList); }} />
-                                <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} type="button" onClick={() => handleAddComment(rev.id, commentsList)} className="btn" style={{ backgroundColor: "var(--accent-blue)", color: "#fff", padding: "0.5rem 1rem", fontSize: "0.85rem" }}>Enviar</motion.button>
+                                <Motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} type="button" onClick={() => handleAddComment(rev.id, commentsList)} className="btn" style={{ backgroundColor: "var(--accent-blue)", color: "#fff", padding: "0.5rem 1rem", fontSize: "0.85rem" }}>Enviar</Motion.button>
                               </div>
                             </div>
-                          </motion.div>
+                          </Motion.div>
                         )}
                       </AnimatePresence>
-                    </motion.article>
+                    </Motion.article>
                   );
                 })}
               </AnimatePresence>
-            </motion.div>
+            </Motion.div>
           </section>
         </>
       )}
-    </motion.main>
+    </Motion.main>
   );
 };

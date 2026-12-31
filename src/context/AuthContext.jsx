@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase/config.js";
 
-const AuthContext = createContext();
+import { AuthContext } from "./useAuth.js";
 
 // AQUÍ DEFINIMOS A LOS JEFES
 const ADMIN_EMAILS = [
@@ -30,9 +30,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={{ user, isAdmin, logout, loading }}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 };
-
-export const useAuth = () => useContext(AuthContext);

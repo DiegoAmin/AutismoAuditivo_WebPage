@@ -1,165 +1,116 @@
-import React from "react";
-import { BrowserRouter as Router, Routes, Route, NavLink, Navigate, Link } from "react-router-dom";
-import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
-import { Landing } from "./pages/Landing.jsx";
-import { Dashboard } from "./pages/Dashboard.jsx";
-import { Roulette } from "./pages/Roulette.jsx";
-import { Lists } from "./pages/Lists.jsx";
-import { Reviews } from "./pages/Reviews.jsx"; 
-import { Profile } from "./pages/Profile.jsx";
-import { Recommendations } from "./pages/Recommendations.jsx";
-import { PublicProfile } from "./pages/PublicProfile.jsx";
-import { useTheme } from "./context/ThemeContext.jsx";
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
+import { useAuth } from './context/useAuth.js';
+import { isCurrentSection, primaryNavigation } from './navigation';
 
-const PrivateRoute = ({ children }) => {
-  const { user } = useAuth();
-  return user ? children : <Navigate to="/" />;
+const Landing = lazy(() => import('./pages/Landing.jsx').then(module => ({ default: module.Landing })));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx').then(module => ({ default: module.Dashboard })));
+const Roulette = lazy(() => import('./pages/Roulette.jsx').then(module => ({ default: module.Roulette })));
+const Lists = lazy(() => import('./pages/Lists.jsx').then(module => ({ default: module.Lists })));
+const Reviews = lazy(() => import('./pages/Reviews.jsx').then(module => ({ default: module.Reviews })));
+const Recommendations = lazy(() => import('./pages/Recommendations.jsx').then(module => ({ default: module.Recommendations })));
+const Profile = lazy(() => import('./pages/Profile.jsx').then(module => ({ default: module.Profile })));
+const PublicProfile = lazy(() => import('./pages/PublicProfile.jsx').then(module => ({ default: module.PublicProfile })));
+const Explore = lazy(() => import('./pages/Explore.jsx'));
+const Community = lazy(() => import('./pages/Community.jsx'));
+const Library = lazy(() => import('./pages/Library.jsx'));
+
+const iconPaths = {
+  home: 'M3 10 12 3l9 7v10h-6v-6H9v6H3z',
+  search: 'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  community: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm8 14v-2a4 4 0 0 0-3-4m-2-12a4 4 0 0 1 0 8',
+  library: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l3-1 4 15-3 1z',
+  profile: 'M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2m12-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  logout: 'M10 17l5-5-5-5m5 5H3m12-8h5v16h-5',
 };
 
-const NAV_ITEMS = [
-  {
-    to: "/dashboard",
-    label: "Inicio",
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-        <polyline points="9 22 9 12 15 12 15 22" />
-      </svg>
-    )
-  },
-  {
-    to: "/roulette",
-    label: "Ruleta",
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    )
-  },
-  {
-    to: "/reviews",
-    label: "Foro",
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      </svg>
-    )
-  },
-  {
-    to: "/muro",
-    label: "Bangers",
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="7" height="7" rx="1" />
-        <rect x="14" y="3" width="7" height="7" rx="1" />
-        <rect x="14" y="14" width="7" height="7" rx="1" />
-        <rect x="3" y="14" width="7" height="7" rx="1" />
-      </svg>
-    )
-  },
-  {
-    to: "/lists",
-    label: "Archivo",
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <ellipse cx="12" cy="5" rx="9" ry="3" />
-        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-      </svg>
-    )
-  }
-];
-
-const Navigation = () => {
-  const { isDarkMode, toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
-  if (!user) return null;
-
+function Icon({ name }) {
   return (
-    <>
-      <header className="topbar">
-        <Link to="/dashboard" className="brand-logo">
-          <img src="/AA_logo.svg" alt="AA" className="brand-img" />
-          <span className="brand-text">Autismo Auditivo</span>
-        </Link>
-
-        {/* Navegación Desktop (oculta en móvil) */}
-        <nav className="desktop-nav">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => `desktop-nav-link ${isActive ? "active" : ""}`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Usuario + Perfil + Logout */}
-        <div className="nav-user">
-          <NavLink to="/profile" className={({ isActive }) => `profile-pill ${isActive ? "active" : ""}`}>
-            <img
-              src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName || "U"}&background=1c1c21&color=fafafa`}
-              alt=""
-              className="profile-pill-avatar"
-              onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = `https://ui-avatars.com/api/?name=${user.displayName || "U"}&background=1c1c21&color=fafafa`;
-              }}
-            />
-            <span className="profile-pill-name">{user.displayName || "Perfil"}</span>
-          </NavLink>
-          {/*<button onClick={toggleTheme} className="logout-icon-btn" style={{ color: "var(--text-main)", border: "1px solid var(--border)", background: "transparent" }}>
-            {isDarkMode ? "☀️" : "🌙"}
-          </button>*/}
-          <button onClick={logout} className="logout-icon-btn" title="Cerrar sesión">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      {/* Bottom Tab Bar (Solo visible en celular) */}
-      <nav className="mobile-bottom-nav">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => `mobile-tab ${isActive ? "active" : ""}`}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-    </>
-  );
-};
-
-export function App() {
-  return (
-    <AuthProvider>
-      <Router>
-        <Navigation />
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
-          <Route path="/roulette" element={<PrivateRoute><Roulette /></PrivateRoute>} />
-          <Route path="/reviews" element={<PrivateRoute><Reviews /></PrivateRoute>} /> 
-          <Route path="/muro" element={<PrivateRoute><Recommendations /></PrivateRoute>} />
-          <Route path="/lists" element={<PrivateRoute><Lists /></PrivateRoute>} />
-          <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
-          <Route path="/user/:uid" element={<PrivateRoute><PublicProfile /></PrivateRoute>} />
-        </Routes>
-      </Router>
-    </AuthProvider>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={iconPaths[name]} />
+    </svg>
   );
 }
 
-export default App;
+function SectionNav({ mobile = false }) {
+  const { pathname } = useLocation();
+  return (
+    <nav aria-label={mobile ? 'Navegación móvil' : 'Navegación principal'}
+      className={mobile ? 'mobile-bottom-nav' : 'desktop-nav'}>
+      {primaryNavigation.map(item => (
+        <Link key={item.to} to={item.to}
+          aria-current={isCurrentSection(item, pathname) ? 'page' : undefined}
+          className={mobile ? 'mobile-tab' : 'desktop-nav-link'}>
+          <Icon name={item.icon} />
+          <span>{item.label}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function Loading({ session = false }) {
+  return <p className="page-container route-status" role="status">{session ? 'Comprobando sesión…' : 'Cargando…'}</p>;
+}
+
+function MemberShell() {
+  const { user, loading, logout } = useAuth();
+  const location = useLocation();
+  if (loading) return <Loading session />;
+  if (!user) return <Navigate to="/" replace state={{ returnTo: location }} />;
+
+  return (
+    <div className="member-shell">
+      <header className="topbar">
+        <Link to="/dashboard" className="brand-logo">
+          <img src="/AA_logo.svg" alt="" className="brand-img" />
+          <span className="brand-text">musique.</span>
+        </Link>
+        <SectionNav />
+        <button type="button" className="logout-icon-btn" onClick={logout}
+          aria-label="Cerrar sesión" title="Cerrar sesión">
+          <Icon name="logout" />
+        </button>
+      </header>
+      <Suspense fallback={<Loading />}><Outlet /></Suspense>
+      <SectionNav mobile />
+    </div>
+  );
+}
+
+function LandingRoute() {
+  const { user, loading } = useAuth();
+  const { state } = useLocation();
+  if (loading) return <Loading session />;
+  if (user) return <Navigate to={state?.returnTo || '/dashboard'} replace />;
+  return <Landing />;
+}
+
+export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <Suspense fallback={<Loading />}>
+          <Routes>
+            <Route path="/" element={<LandingRoute />} />
+            <Route element={<MemberShell />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/explore" element={<Explore />} />
+              <Route path="/community" element={<Community />} />
+              <Route path="/roulette" element={<Roulette />} />
+              <Route path="/reviews" element={<Reviews />} />
+              <Route path="/muro" element={<Recommendations />} />
+              <Route path="/lists" element={<Lists />} />
+              <Route path="/library" element={<Library />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/user/:uid" element={<PublicProfile />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </MotionConfig>
+  );
+}

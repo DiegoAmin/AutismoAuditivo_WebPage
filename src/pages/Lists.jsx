@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, deleteDoc, doc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
-import { useAuth } from "../context/AuthContext.jsx";
-import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "../context/useAuth.js";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 
 export const Lists = () => {
   const { user, isAdmin } = useAuth();
@@ -118,7 +118,7 @@ export const Lists = () => {
   ];
 
   return (
-    <motion.main
+    <Motion.main
       className="page-container"
       style={{ maxWidth: "1200px" }}
       initial={{ opacity: 0 }}
@@ -169,7 +169,7 @@ export const Lists = () => {
 
             <AnimatePresence mode="wait">
               {selectedArtist ? (
-                <motion.div
+                <Motion.div
                   key="selected"
                   initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -197,9 +197,9 @@ export const Lists = () => {
                   >
                     Quitar
                   </button>
-                </motion.div>
+                </Motion.div>
               ) : (
-                <motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <Motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <input
                     type="text"
                     className="input-field"
@@ -210,7 +210,7 @@ export const Lists = () => {
                   />
                   <AnimatePresence>
                     {searchResults.length > 0 && (
-                      <motion.div
+                      <Motion.div
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
@@ -254,10 +254,10 @@ export const Lists = () => {
                             <strong style={{ fontSize: "0.85rem" }}>{item.name}</strong>
                           </div>
                         ))}
-                      </motion.div>
+                      </Motion.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </Motion.div>
               )}
             </AnimatePresence>
           </div>
@@ -280,7 +280,7 @@ export const Lists = () => {
             </select>
           </div>
 
-          <motion.button
+          <Motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.95 }}
             type="submit"
@@ -296,7 +296,7 @@ export const Lists = () => {
             }}
           >
             {isSubmitting ? "..." : "Agregar"}
-          </motion.button>
+          </Motion.button>
         </form>
 
         {!isAdmin && (
@@ -334,7 +334,7 @@ export const Lists = () => {
             <ul className="board-list">
               <AnimatePresence>
                 {col.items.map((artist) => (
-                  <motion.li
+                  <Motion.li
                     key={artist.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -383,7 +383,7 @@ export const Lists = () => {
                         </svg>
                       </button>
                     )}
-                  </motion.li>
+                  </Motion.li>
                 ))}
               </AnimatePresence>
 
@@ -396,6 +396,6 @@ export const Lists = () => {
           </div>
         ))}
       </div>
-    </motion.main>
+    </Motion.main>
   );
 };

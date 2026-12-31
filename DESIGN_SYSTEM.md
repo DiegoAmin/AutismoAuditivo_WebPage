@@ -1,6 +1,6 @@
 # Musique — Design system v2.0
 
-Status: approved theme direction; token values are proposed working defaults. Validate contrast and actual rendering before finalizing.
+Status: three approved atmospheres with Foundation tokens implemented as CSS custom properties. Validate contrast and actual rendering on changed screens.
 
 ## Visual identity
 Brand: **musique.** (Voyager Musique). Community: Autismo Auditivo. Dark-first editorial visual language inspired by record sleeves, listening rooms and music culture. Large artwork and restrained gradients; not a replica of any existing service. Work with the existing logo/brand assets until replacement artwork is approved. Define the new brand mark before renaming installable app production assets.
