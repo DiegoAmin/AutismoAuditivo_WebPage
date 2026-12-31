@@ -1,8 +1,8 @@
 # Voyager Musique v2.0 — Roadmap & Codex handoff
 
-Baseline: master 63d80ea926b84b2b9a674afb212a61167b75526a. This document does not assert that production configuration, rules, installability, or runtime behavior have been verified.
+Baseline: master 63d80ea926b84b2b9a674afb212a61167b75526a. The four implementation phases are consolidated for review in [PR #4](https://github.com/DiegoAmin/AutismoAuditivo_WebPage/pull/4). The release is blocked by the conditions below.
 
-## Technical audit summary
+## Discovery baseline
 - React 19.2.3 / Vite 7.3.7 / JavaScript + JSX, React Router 7.18.5, Firebase 12.7.0, Framer Motion 14.9.1 per lockfile.
 - Firebase client Auth + Google sign-in; Firestore direct reads and writes; Vercel api/spotify.js uses server env credentials and client-credentials search.
 - Existing collections referenced by source: users, artists, globals/general, progress, reviews, recommendations. Inspect actual rules, indexes and representative schemas using a source-approved read-only method; never infer live documents from code.
@@ -27,15 +27,38 @@ Inventory present data/rules, obtain authorized backup/export and verify recover
 ## Work packages (small number of grouped PRs)
 | Phase | Deliverable | Acceptance / gate |
 |---|---|---|
-| 0 — Discovery | Complete. Reviewed the source, routes and data contracts. Selected Vite + TypeScript and recorded the baseline (340.88 kB gzip for entry JS, 15 lint errors and 3 warnings). | Live rules, indexes, document shapes and Spotify access still require authorized verification. |
-| 1 — Foundation | Incremental TypeScript, route splitting, single Auth provider, five-section navigation, three atmospheres and corrected manifest icons. | Verify Google emulator sign-in with synthetic UIDs, legacy links, responsive navigation, private theme sync in emulators, build/lint/typecheck, and initial bundle impact. |
-| 2 — Community | Preserve/rework weekly artist, roulette, archive, forum and Bangers; design session IDs and safe interactions. | Existing functionality demonstrated using safe fixtures; concurrent reaction/comment updates handled; legacy histories accessible. |
-| 3 — Personal | Library, diary, physical collection, wishlist and profile/insights using real user data in dev. | Owner isolation; save from Bangers, listen/rate, add vinyl, filter and export; no imaginary history; profiles intentionally share only chosen/public fields. |
-| 4 — PWA & Polish | Fixed manifest/icons, offline shell and safe updates, mobile and desktop responsiveness, accessibility and performance pass. | Verify installation behavior on supported test browser; offline indicator and appropriate cached shell; no misleading synchronization; theme settings persist; changed key screens checked. |
-| 5 — Release | Migration verification, staged deployment, release notes and rollback plan. | Maintainer approves backup/migration and production release; data reconciliation and key workflow smoke checks complete. |
+| 0 — Discovery | Established the React + Vite baseline and documented the legacy data contracts. | Complete. |
+| 1 — Foundation | Incremental TypeScript, split routes, one Auth provider, five-section navigation and three atmospheres. | Accepted. Legacy routes and emulator behavior validated during the phase. |
+| 2 — Community | Weekly sessions, preserved archive, atomic reactions and comments, and a catalog provider contract. | Accepted. Synthetic emulator and browser flows covered access, concurrency and legacy history. |
+| 3 — Personal | Private library, wishlist, diary, physical collection, favorites and JSON export. | Accepted. Owner isolation, simultaneous deduplication, save flows and export validated with synthetic data. |
+| 4 — PWA & Polish | Installation assets, public offline shell, explicit updates, mobile navigation and artist saving. | Accepted. Chrome install eligibility and offline/privacy behavior validated. Native installation remains pending. |
+| 5 — Release | Consolidated proposal, v2.0.0, deployment settings, compatibility review and release gates. | Blocked from launch. See the checklist below. |
 
 Use 5–6 meaningful phases, not dozens of micro-issues. Create grouped issues/PRs only when implementation starts. If a phase has substantial risk, divide by user-visible feature; avoid redundant test suites. Tests: minimum focused authorization boundaries and migration idempotency, critical community/personal workflows, theme persistence, build/lint, quick visual/mobile smoke for changed screens. Run dependency audit and evaluate actionable results before release; don't claim vulnerability-free. Avoid expensive full-suite reruns for copy/color-only changes.
 
-## Foundation handoff
+## Release readiness
 
-The community routes keep their original URLs. With Vite 7.3.7, the entry script fell from 340.88 kB to 181.8 kB gzip (46.7%). The deferred landing adds 1.33 kB gzip. The minified entry still exceeds Vite’s default warning threshold. Biblioteca is a navigation entry for the Personal phase. Development and previews default to Auth and Firestore emulators with a demo project. Theme sync for deployed users stays behind explicit configuration until owner-only rules are verified. Keep production rules, indexes, backups and Spotify permissions in the release checklist. Continue with one Community PR to cover additive weekly sessions, legacy history, permission checks and safe comments and reactions.
+### Firebase compatibility
+
+The production Firestore rules were retrieved read-only on 2026-12-31. No member documents were needed for this comparison.
+
+| Area | Observed production behavior | Release requirement |
+|---|---|---|
+| Weekly sessions and personal data | The rules have no matches for `weeklySessions/{id}`, its progress, or the personal and appearance subcollections under `users/{uid}`. The rule for the user document itself does not extend to subcollections. | Add explicit rules for those paths. Verify that private collections only allow their UID owner, including when the caller has a community admin claim. |
+| Reviews and recommendations | Any authenticated account can update these documents. That authorization applies to content and ownership fields as well as interactions. | Replace the broad update grants with scoped ownership and interaction rules. A narrower overlapping rule cannot override a broader grant. Check legacy and new clients before rollout because the current app versions write different interaction fields. |
+| Administration | The live rules grant administration by email without checking `email_verified`. They contain four entries and the legacy client contains three, all present in the server list. The live rules do not check the `admin` claim used by Community when enabled. | Reconcile the authorized UIDs with the maintainer, verify the intended claims through Firebase Auth and test the transition. Assign approved claims from a privileged environment only after authorization. |
+| Member profiles | The rules allow any authenticated account to read each user document. The legacy client stores email with profile fields, so stored emails on these documents can be read by members. | Verify the approved profile visibility and separate private contact fields through an additive plan. |
+
+Keep `firestore.emulator.rules` as a reference for test coverage. Prepare a candidate ruleset against the active release and test it with compatible fixtures in an isolated project. [Firestore rule matching](https://firebase.google.com/docs/firestore/security/rules-structure#overlapping_match_statements) · [Firebase custom claims](https://firebase.google.com/docs/auth/admin/custom-claims)
+
+### Spotify metadata
+
+The current terms limit storage of Spotify content to temporary, essential use and require prompt removal once that need ends. The developer policy also requires source attribution and links to the matching Spotify content. The implementation stores snapshots with no expiration in Personal and in legacy flows such as Bangers and reviews. The Personal flag controls the new feature, while the legacy flows can still persist metadata. Release requires a reviewed retention and deletion model for both, attribution in each view that displays Spotify content, and review of which Spotify-sourced fields may be included in exports. User-authored notes, ratings and listening dates should remain portable. [Spotify Developer Terms](https://developer.spotify.com/terms) · [Spotify Developer Policy](https://developer.spotify.com/policy)
+
+### Before authorization to publish
+
+1. Record the current ruleset and deployment references. Obtain and verify an authorized backup before any data migration. Preserve UIDs, legacy routes and Firestore document IDs.
+2. Resolve the Firebase and Spotify conditions above. Confirm production branch, system variables and environment isolation in Vercel, then use the activation plan in [README](README.md#activación-en-vercel). Test only the changed access paths and rollback with synthetic users in isolation.
+3. Confirm native PWA installation on Android and iOS and an installed desktop window. The phase already covered Chrome install eligibility, offline recovery, cache isolation and user-controlled updates.
+4. Resolve or document the applicability of the eight production dependency findings from `npm audit --omit=dev` (one critical and seven high across dependency entries). The lockfile includes `websocket-driver@0.7.5` and `@grpc/grpc-js@1.9.16` transitively through Firebase. The audit establishes vulnerable versions in the dependency graph. Runtime exposure in the deployed application remains unverified. [websocket-driver advisory](https://github.com/advisories/GHSA-v36f-rjg3-3v46) · [grpc-js advisory](https://github.com/advisories/GHSA-m9gg-hp2v-232j)
+5. Obtain maintainer approval for the merge, deployment and any separately authorized data or rules changes. Use a GitHub merge commit for PR #4 to preserve the individual commits. Validate rollback of the app, flags and compatible rules together.

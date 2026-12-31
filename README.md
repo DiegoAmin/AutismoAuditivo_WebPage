@@ -2,11 +2,13 @@
 
 Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Auditivo. La aplicación usa React, Vite, React Router, Firebase Auth, Firestore y una función de Vercel para buscar en Spotify. TypeScript se incorpora por módulos.
 
+**v2.0.0 está en preparación.** Consulta el [changelog](CHANGELOG.md), la [propuesta de integración](https://github.com/DiegoAmin/AutismoAuditivo_WebPage/pull/4) y los [criterios de lanzamiento](ROADMAP.md#release-readiness).
+
 ## Cambios de Foundation
 
 - Navegación adaptable con Inicio, Explorar, Comunidad, Biblioteca y Perfil. Los enlaces anteriores siguen disponibles.
 - Tres atmósferas seleccionables desde Perfil, con preferencia local por cuenta y sincronización en el entorno de emuladores.
-- Búsqueda en Explorar y corrección de los iconos del manifiesto. Biblioteca anticipa el espacio personal de una fase posterior.
+- Búsqueda en Explorar y corrección de los iconos del manifiesto.
 
 ## Cambios de Comunidad
 
@@ -68,5 +70,19 @@ Personal se habilita en emuladores. Para activar `VITE_PERSONAL=true` en producc
 La biblioteca deduplica por proveedor, tipo e ID. Para Bangers anteriores recupera el ID de un enlace de Spotify cuando se puede verificar; si falta, usa el título y el artista normalizados dentro del proveedor y tipo, sin fusionar esa entrada con una edición identificada solo porque coincide el nombre. Las entradas del diario representan escuchas distintas y pueden compartir álbum y fecha.
 
 Para validar Personal, inicia un emulador de Firestore desechable con `firestore.emulator.rules`, el proyecto `demo-musique-personal-test` y el puerto `8280`. Ejecuta `node --test tests/personal.test.mjs` con Node 22.18 o posterior.
+
+## Activación en Vercel
+
+El proyecto consultado usa Vite y Node.js 24. `vercel.json` fija la salida en `dist`, pide revalidar `sw.js` y deshabilita los despliegues automáticos de la rama de integración `feat/musique-pwa`. Antes de publicar, confirma en Vercel la rama de producción y que **System Environment Variables** esté habilitado para proporcionar `VERCEL_ENV`. Las variables de activación `VITE_*` se leen durante el build. [Variables de sistema](https://vercel.com/docs/environment-variables/system-environment-variables) · [Variables por entorno](https://vercel.com/docs/environment-variables) · [Despliegues por rama](https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentenabled)
+
+| Variables | Configuración prevista |
+|---|---|
+| `VITE_API_KEY`, `VITE_AUTH_DOMAIN`, `VITE_PROJECT_ID`, `VITE_STORAGE_BUCKET`, `VITE_MESSAGING_SENDER_ID`, `VITE_APP_ID` | Configuración web del proyecto Firebase aprobado. Estas variables son visibles en el cliente cuando se incorporan al build. |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Credenciales sensibles de servidor para `/api/spotify`. Verifica el aislamiento de los entornos antes de habilitar previews con Spotify. |
+| `VITE_FIREBASE_THEME_SYNC` | Mantener ausente o en `false` hasta validar las reglas privadas de preferencias. |
+| `VITE_COMMUNITY_SESSIONS` | Mantener ausente o en `false` hasta validar reglas, compatibilidad con clientes anteriores y claims de administración. |
+| `VITE_PERSONAL` | Mantener ausente o en `false` hasta validar la privacidad por UID y resolver la retención de metadatos. |
+
+El inventario de Vercel mostró las seis claves de Firebase y las dos de Spotify con alcance Production y Preview. No se consultaron los valores. Las tres banderas de activación no figuraron en el listado visible. Configura los valores de producción y cualquier entorno aislado solo en la ventana de lanzamiento aprobada. Los flags por sí solos no resuelven las reglas de escritura vigentes ni la persistencia de metadatos en flujos heredados.
 
 Consulta [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) y [ROADMAP.md](ROADMAP.md) para el alcance de producto y los pasos de la siguiente fase.
