@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider, useEmulators } from "../firebase/config.js";
+import InstallApp from "../pwa/InstallApp.jsx";
 
 export const Landing = () => {
   const [signInError, setSignInError] = useState(false);
@@ -16,8 +17,7 @@ export const Landing = () => {
   };
 
   return (
-    <main style={{
-      minHeight: "100vh",
+    <main className="landing-shell" style={{
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -101,6 +101,7 @@ export const Landing = () => {
           </svg>
           Continuar con Google
         </button>
+        <InstallApp />
         {useEmulators && <p className="route-status" style={{ padding: "0.8rem 0 0" }}>Entorno de prueba. Usa una cuenta ficticia.</p>}
         {signInError && <p className="muted" role="alert">No se pudo iniciar sesión. Inténtalo de nuevo.</p>}
       </section>

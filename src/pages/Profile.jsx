@@ -4,6 +4,7 @@ import { doc, setDoc, getDoc } from "firebase/firestore";
 import { db } from "../firebase/config.js";
 import { AtmosphereSettings } from "../components/AtmosphereSettings.jsx";
 import { useAuth } from "../context/useAuth.js";
+import InstallApp from "../pwa/InstallApp.jsx";
 import { motion as Motion, AnimatePresence, Reorder } from "framer-motion";
 
 export const Profile = () => {
@@ -175,6 +176,7 @@ export const Profile = () => {
         </div>
 
       <AtmosphereSettings />
+      <InstallApp />
 
       <form onSubmit={handleSave}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "2rem" }}>

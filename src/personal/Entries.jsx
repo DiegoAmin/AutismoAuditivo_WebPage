@@ -7,6 +7,7 @@ const libraryStatuses = {
   listened: 'Escuchado',
   wishlist: 'Wishlist',
 };
+const musicKinds = { album: 'Álbum', track: 'Canción', artist: 'Artista' };
 
 const dateFormatter = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -78,7 +79,7 @@ export function LibraryEntry({ uid, entry }) {
     <article className="card personal-entry">
       <EntryTitle item={item} title={item.name} artist={item.artist} />
       <p className="muted">
-        {item.kind === 'album' ? 'Álbum' : 'Canción'} · {libraryStatuses[entry.status]}
+        {musicKinds[item.kind]} · {libraryStatuses[entry.status]}
         {entry.rating != null && ` · ${entry.rating}/5`}
         {entry.favorite && ' · Favorito'}
       </p>

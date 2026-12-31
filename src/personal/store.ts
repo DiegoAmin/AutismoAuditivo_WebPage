@@ -4,7 +4,6 @@ import {
 import type { CatalogItem } from '../catalog/types';
 
 export type PersonalArea = 'library' | 'listeningDiary' | 'physicalCollection';
-export type SavedMusic = CatalogItem & { kind: 'album' | 'track' };
 export type LibraryStatus = 'pending' | 'listened' | 'wishlist';
 
 export interface LibraryDetails {
@@ -15,7 +14,7 @@ export interface LibraryDetails {
 }
 
 export interface AlbumDetails {
-  album: SavedMusic | null;
+  album: CatalogItem | null;
   title: string;
   artist: string;
   note: string;
@@ -41,7 +40,7 @@ interface BangerMusic {
   catalogIdentity?: { provider: string; id?: string };
 }
 
-export function musicFromBanger(post: BangerMusic): SavedMusic {
+export function musicFromBanger(post: BangerMusic): CatalogItem {
   return {
     provider: post.catalogIdentity?.provider || 'spotify',
     ...(post.catalogIdentity?.id && { id: post.catalogIdentity.id }),
@@ -63,11 +62,11 @@ function httpsUrl(value?: string | null) {
   }
 }
 
-function cleanedMusic(input: CatalogItem): SavedMusic {
+function cleanedMusic(input: CatalogItem): CatalogItem {
   const name = input.name.trim();
   const provider = input.provider.trim().toLowerCase();
-  if (!name || !provider || (input.kind !== 'album' && input.kind !== 'track')) {
-    throw new Error('Elige un álbum o una canción.');
+  if (!name || !provider || !['album', 'track', 'artist'].includes(input.kind)) {
+    throw new Error('Elige un álbum, una canción o un artista.');
   }
   const url = httpsUrl(input.url);
   const image = httpsUrl(input.image);
@@ -87,7 +86,7 @@ function cleanedMusic(input: CatalogItem): SavedMusic {
 
 const normalized = (value: string) => value.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
 
-function musicIdentity(item: SavedMusic) {
+function musicIdentity(item: CatalogItem) {
   return item.id
     ? [item.provider, item.kind, 'id', item.id]
     : [item.provider, item.kind, 'name', normalized(item.name), normalized(item.artist ?? '')];

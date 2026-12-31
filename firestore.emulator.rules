@@ -27,7 +27,7 @@ service cloud.firestore {
 
     function validMusic(item) {
       return item is map && item.keys().hasOnly(['provider', 'kind', 'id', 'name', 'artist', 'image', 'url'])
-        && item.kind in ['album', 'track']
+        && item.kind in ['album', 'track', 'artist']
         && limitedText(item.provider, 64) && item.provider.size() > 0
         && limitedText(item.name, 500) && item.name.size() > 0
         && limitedText(item.get('id', ''), 500)

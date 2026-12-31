@@ -7,7 +7,7 @@ import { saveMusic } from './store';
 export default function SaveMusicButton({ item }) {
   const { user } = useAuth();
   const [result, setResult] = useState(null);
-  if (!personalEnabled || !user || !item?.name || !['album', 'track'].includes(item.kind)) return null;
+  if (!personalEnabled || !user || !item?.name) return null;
   const status = result?.uid === user.uid ? result.status : 'idle';
 
   async function save() {

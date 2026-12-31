@@ -39,8 +39,9 @@ button, .segmented-control, .bottom-nav {
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  /* Ajuste para el notch en dispositivos de Apple con PWA (si se usa padding extra) */
-  padding-top: max(0.75rem, env(safe-area-inset-top)); 
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(1.75rem, env(safe-area-inset-left));
+  padding-right: max(1.75rem, env(safe-area-inset-right));
   z-index: 50;
 }
 
@@ -278,7 +279,8 @@ button, .segmented-control, .bottom-nav {
   }
 
   .topbar {
-    padding: max(0.7rem, env(safe-area-inset-top)) 1rem 0.7rem;
+    padding: max(0.7rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+      0.7rem max(1rem, env(safe-area-inset-left));
   }
 
   .desktop-nav {
@@ -298,7 +300,7 @@ button, .segmented-control, .bottom-nav {
   }
 
   .page-container {
-    padding: 1.25rem 0.9rem;
+    padding: 1.25rem max(0.9rem, env(safe-area-inset-right)) 1.25rem max(0.9rem, env(safe-area-inset-left));
   }
 
   .card {
@@ -316,7 +318,7 @@ button, .segmented-control, .bottom-nav {
 
   .mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     position: fixed;
     bottom: 0;
     left: 0;
@@ -325,8 +327,8 @@ button, .segmented-control, .bottom-nav {
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--border);
-    /* Soporte para el notch inferior de iPhone / gestos de Android en la barra de navegación */
-    padding: 0.45rem 0.25rem max(0.6rem, env(safe-area-inset-bottom));
+    padding: 0.35rem max(0.25rem, env(safe-area-inset-right))
+      calc(0.35rem + env(safe-area-inset-bottom)) max(0.25rem, env(safe-area-inset-left));
     z-index: 60;
   }
 
@@ -348,9 +350,18 @@ button, .segmented-control, .bottom-nav {
     color: var(--accent);
   }
 
+  .mobile-tab:focus-visible {
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+
   .mobile-tab:active {
     transform: scale(0.92);
   }
+}
+
+@media (orientation: landscape) and (max-height: 470px) and (max-width: 850px) {
+  .mobile-tab { flex-direction: row; }
 }
 
 /* --- TABLERO DE BASE DE DATOS (3 COLUMNAS) --- */

@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { useAuth } from './context/useAuth.js';
 import { isCurrentSection, primaryNavigation } from './navigation';
@@ -93,6 +93,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
+        <ScrollToPageStart />
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<LandingRoute />} />
@@ -115,4 +116,15 @@ export default function App() {
       </BrowserRouter>
     </MotionConfig>
   );
+}
+
+function ScrollToPageStart() {
+  const { pathname } = useLocation();
+  const navigation = useNavigationType();
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (previous.current !== pathname && navigation !== 'POP') window.scrollTo(0, 0);
+    previous.current = pathname;
+  }, [pathname, navigation]);
+  return null;
 }

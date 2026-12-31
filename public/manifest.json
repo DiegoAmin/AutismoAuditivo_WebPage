@@ -1,19 +1,15 @@
 {
-  "name": "Autismo Auditivo",
-  "short_name": "AA",
-  "description": "Comunidad musical y selección semanal",
+  "id": "/",
+  "name": "Voyager Musique · Autismo Auditivo",
+  "short_name": "musique.",
+  "description": "Descubre música, registra tus escuchas y comparte selecciones con Autismo Auditivo.",
+  "lang": "es",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#09090B",
   "theme_color": "#09090B",
-  "orientation": "portrait",
   "icons": [
-    {
-      "src": "/AA_logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
     {
       "src": "/AA_logo_192.png",
       "sizes": "192x192",
@@ -23,6 +19,12 @@
       "src": "/AA_logo_512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/AA_logo_maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

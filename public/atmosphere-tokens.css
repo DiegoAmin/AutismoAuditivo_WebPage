@@ -1,0 +1,36 @@
+:root,
+[data-swatch="after-hours"] .atmosphere-swatch {
+  --background: #09090b;
+  --surface: #19191e;
+  --gradient-mid: #412a1a;
+  --gradient-glow: #624321;
+  --accent: #d9a441;
+  --text-primary: #f5f0e8;
+  --text-muted: #aaaab3;
+  --text-on-accent: #19191e;
+  --border: #333338;
+}
+
+:root[data-atmosphere="midnight-honey"],
+[data-swatch="midnight-honey"] .atmosphere-swatch {
+  --background: #0b1020;
+  --surface: #1e1b32;
+  --gradient-mid: #302044;
+  --gradient-glow: #493769;
+  --accent: #ffe09a;
+  --text-muted: #b3a9cb;
+  --text-on-accent: #1e1b32;
+  --border: #373049;
+}
+
+:root[data-atmosphere="damson-haze"],
+[data-swatch="damson-haze"] .atmosphere-swatch {
+  --background: #120d19;
+  --surface: #29172d;
+  --gradient-mid: #421047;
+  --gradient-glow: #662a58;
+  --accent: #ffe09a;
+  --text-muted: #c1a8c3;
+  --text-on-accent: #29172d;
+  --border: #422e45;
+}

@@ -20,6 +20,14 @@ Voyager Musique se muestra como **musique.** y aloja a la comunidad Autismo Audi
 - El Diario musical registra escuchas con una fecha explícita. La Colección física admite ejemplares manuales o vinculados a un álbum guardado, con formato, edición, condición y nota opcionales.
 - El botón **Exportar JSON** descarga música guardada, diario y colección, incluidas las entradas de Wishlist y Favoritos. Las búsquedas distinguen los fallos de Spotify de una búsqueda completada sin coincidencias.
 
+## Cambios de PWA
+
+- Instalación en modo independiente con iconos para Chromium y Safari. En Android y escritorio usa el aviso de instalación o el menú del navegador. En Safari de iPhone o iPad usa **Compartir → Añadir a pantalla de inicio**, y activa **Abrir como app web** si aparece. [Guía de Apple](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/27/ios/27) · [Guía de instalación para PWA](https://web.dev/learn/pwa/installation)
+- Tras una primera visita, el service worker puede mostrar una pantalla sin conexión con la última atmósfera del dispositivo y un botón para reintentar la misma ruta. Una pestaña abierta también indica cuándo pierde la conexión.
+- La caché de la PWA contiene la pantalla offline, los tokens visuales y el logotipo público. Las navegaciones y solicitudes de datos se hacen por red. La pantalla offline no carga Biblioteca, sesiones, datos autenticados ni sincroniza cambios.
+- Cuando hay una versión nueva, guarda tus cambios antes de pulsar **Actualizar y recargar**. Las demás pestañas pueden seguir abiertas y recargarse cuando corresponda.
+- Puedes guardar artistas desde Explorar. Biblioteca usa la misma identidad de catálogo para artistas, canciones y álbumes. Diario y Colección siguen usando álbumes.
+
 ## Desarrollo local
 
 Instala las dependencias con `npm ci`. Con Firebase CLI y Java disponibles, inicia los emuladores con el proyecto de demostración.
@@ -42,6 +50,8 @@ npm run preview
 ```
 
 Si el sandbox de Windows bloquea la carga de la configuración, usa `npm run build -- --configLoader native`. Para medir el JavaScript inicial, suma el script de entrada y cualquier `modulepreload` de `dist/index.html`. Usa el mismo Node, Vite y método de compresión al comparar.
+
+El service worker se genera en `npm run build` y se registra en `npm run preview` o en un sitio servido por HTTPS. Usa `127.0.0.1` para probarlo en el equipo de desarrollo. Abre primero la aplicación con conexión, luego activa **Offline** en las herramientas del navegador y recarga una ruta interna. Al volver a conectar, **Reintentar** abre esa misma ruta. En **Cache Storage**, la caché `musique-offline-*` debe contener únicamente `offline.html`, `atmosphere-tokens.css` y `AA_logo.svg`.
 
 ## Entornos y preferencias
 
